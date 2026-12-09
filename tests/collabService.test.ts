@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mapOpportunity, mapPublicStudent, type OpportunityJoinedRow, type UserRow } from '../server/mappers.ts';
-import { MOCK_CURRENT_USER, MOCK_NOTIFICATIONS, MOCK_OPPORTUNITIES, MOCK_STUDENTS } from '../src/data/mockData.ts';
 import { collabService, scoreOpportunityRelevance } from '../src/services/collabService.ts';
 import { formatRelativeTime, formatShortDate, getInitials, isToday } from '../src/utils/date.ts';
 import { isAllowedInstitutionEmail, normalizeEmail } from '../src/utils/emailDomain.ts';
+import { TEST_NOTIFICATIONS, TEST_OPPORTUNITIES, TEST_STUDENTS, TEST_USER } from './fixtures/testFixtures.ts';
 
 test('institution config exposes SKCET defaults without hard-coding UI', () => {
   const inst = collabService.getInstitutionConfig();
@@ -16,45 +16,46 @@ test('institution config exposes SKCET defaults without hard-coding UI', () => {
 });
 
 test('filterStudents enforces privacy preferences for email and phone', () => {
-  const all = collabService.filterStudents(MOCK_STUDENTS, {});
-  const divya = all.find((s) => s.id === 'stu_divya');
-  const arun = all.find((s) => s.id === 'stu_arun');
+  const all = collabService.filterStudents(TEST_STUDENTS, {});
+  const cse = all.find((s) => s.id === 'test_stu_cse');
+  const ece = all.find((s) => s.id === 'test_stu_ece');
 
-  assert.ok(divya);
-  assert.equal(divya.contactPreferences.showPhone, false);
-  assert.equal(divya.phone, undefined);
-  assert.equal(divya.email, 'divya.cse@skcet.ac.in');
+  assert.ok(cse);
+  assert.equal(cse.contactPreferences.showPhone, false);
+  assert.equal(cse.phone, undefined);
+  assert.equal(cse.email, 'csetest@skcet.ac.in');
 
-  assert.ok(arun);
-  assert.equal(arun.contactPreferences.showPhone, true);
-  assert.ok(arun.phone && arun.phone.length > 0);
+  assert.ok(ece);
+  assert.equal(ece.contactPreferences.showPhone, true);
+  assert.ok(ece.phone && ece.phone.length > 0);
 });
 
 test('filterStudents filters by search, department, year, skill, and availability', () => {
-  const eceStudents = collabService.filterStudents(MOCK_STUDENTS, { department: 'ECE' });
-  assert.ok(eceStudents.length >= 2);
+  const eceStudents = collabService.filterStudents(TEST_STUDENTS, { department: 'ECE' });
+  assert.equal(eceStudents.length, 1);
   assert.ok(eceStudents.every((s) => s.department === 'ECE'));
 
-  const flutterDevs = collabService.filterStudents(MOCK_STUDENTS, { skills: ['Flutter'] });
-  assert.ok(flutterDevs.length >= 2);
+  const flutterDevs = collabService.filterStudents(TEST_STUDENTS, { skills: ['Flutter'] });
+  assert.equal(flutterDevs.length, 2);
   assert.ok(flutterDevs.every((s) => s.skills.includes('Flutter')));
 
-  const availableSecondYear = collabService.filterStudents(MOCK_STUDENTS, {
+  const availableSecondYear = collabService.filterStudents(TEST_STUDENTS, {
     year: '2nd',
     availability: 'Available',
   });
-  assert.ok(availableSecondYear.length >= 2);
+  assert.equal(availableSecondYear.length, 1);
   assert.ok(availableSecondYear.every((s) => s.year === '2nd' && s.availability === 'Available'));
 
-  const empty = collabService.filterStudents(MOCK_STUDENTS, { search: 'nonexistent_skill_xyz' });
+  const empty = collabService.filterStudents(TEST_STUDENTS, { search: 'nonexistent_skill_xyz' });
   assert.equal(empty.length, 0);
 });
 
 test('filterOpportunities filters active listings and sorts accurately', () => {
-  const active = collabService.filterOpportunities(MOCK_OPPORTUNITIES, {});
+  const active = collabService.filterOpportunities(TEST_OPPORTUNITIES, {});
+  assert.equal(active.length, 2);
   assert.ok(active.every((o) => o.status === 'active'));
 
-  const expiringSoon = collabService.filterOpportunities(MOCK_OPPORTUNITIES, {
+  const expiringSoon = collabService.filterOpportunities(TEST_OPPORTUNITIES, {
     sort: 'expiring_soon',
   });
   for (let i = 1; i < expiringSoon.length; i++) {
@@ -65,13 +66,13 @@ test('filterOpportunities filters active listings and sorts accurately', () => {
   }
 
   const relevant = collabService.filterOpportunities(
-    MOCK_OPPORTUNITIES,
+    TEST_OPPORTUNITIES,
     { sort: 'relevant' },
-    MOCK_CURRENT_USER,
+    TEST_USER,
   );
   assert.ok(
-    scoreOpportunityRelevance(relevant[0], MOCK_CURRENT_USER) >=
-      scoreOpportunityRelevance(relevant[relevant.length - 1], MOCK_CURRENT_USER),
+    scoreOpportunityRelevance(relevant[0], TEST_USER) >=
+      scoreOpportunityRelevance(relevant[relevant.length - 1], TEST_USER),
   );
 });
 
@@ -136,7 +137,7 @@ test('server mappers strip private email and phone fields when disabled', () => 
 });
 
 test('notifications cover all 6 semantic types and date helpers work', () => {
-  const types = new Set(MOCK_NOTIFICATIONS.map((n) => n.type));
+  const types = new Set(TEST_NOTIFICATIONS.map((n) => n.type));
   assert.ok(types.has('new_matching_opportunity'));
   assert.ok(types.has('opportunity_interest'));
   assert.ok(types.has('contact_request'));

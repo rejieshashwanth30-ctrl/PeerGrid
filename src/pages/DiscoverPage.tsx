@@ -194,7 +194,7 @@ export function DiscoverPage() {
         <EmptyState
           icon={<Users className="h-5 w-5" />}
           title="No students found."
-          description="Try changing your search or filters."
+          description="Try changing your filters."
           actionLabel="Reset Filters"
           onAction={resetFilters}
         />
@@ -202,7 +202,7 @@ export function DiscoverPage() {
         <EmptyState
           icon={<Users className="h-5 w-5" />}
           title="No students found."
-          description="Students who complete their profile will appear here."
+          description="Students from SKCET who complete their profile will appear here."
         />
       )}
 

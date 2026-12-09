@@ -4,7 +4,6 @@ import { pool } from './db.ts';
 /**
  * Ensures PostgreSQL schema and default institution configuration exist.
  * Does NOT seed mock users, opportunities, or notifications.
- * For development sample data, run `npm run seed` explicitly.
  */
 export async function ensureSchema(): Promise<void> {
   await pool.query(`

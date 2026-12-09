@@ -223,10 +223,10 @@ export function OpportunitiesPage() {
       ) : (
         <EmptyState
           icon={<Briefcase className="h-5 w-5" />}
-          title="Nothing here yet."
-          description="New collaboration opportunities will appear here when students post them."
-          actionLabel="Discover Students"
-          onAction={() => navigate('/discover')}
+          title="No opportunities yet."
+          description="Be the first to post one."
+          actionLabel="Post an Opportunity"
+          onAction={() => navigate('/opportunities/new')}
         />
       )}
 

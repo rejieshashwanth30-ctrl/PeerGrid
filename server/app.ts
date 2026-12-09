@@ -27,8 +27,6 @@ import { isServerSupabaseConfigured, verifySupabaseAccessToken } from './supabas
 dotenv.config();
 
 export const app = express();
-const IS_DEV_DEMO_ENABLED =
-  process.env.NODE_ENV !== 'production' && process.env.ENABLE_DEMO_MODE === 'true';
 
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || '')
   .split(',')
@@ -171,24 +169,6 @@ async function requireAuthenticatedUser(
     return null;
   }
 
-  if (IS_DEV_DEMO_ENABLED) {
-    const devUserId =
-      req.header('x-user-id') || (typeof req.query.userId === 'string' ? req.query.userId : '');
-    if (devUserId) {
-      const resUser = await pool.query<UserRow>('SELECT * FROM users WHERE id = $1', [devUserId]);
-      if (resUser.rows.length > 0) {
-        if (!isAllowedInstitutionEmail(resUser.rows[0].email, ALLOWED_EMAIL_DOMAIN)) {
-          res.status(403).json({
-            code: 'SKCET_EMAIL_REQUIRED',
-            error: 'SKCET_EMAIL_REQUIRED',
-          });
-          return null;
-        }
-        return resUser.rows[0];
-      }
-    }
-  }
-
   res.status(401).json({ error: 'Authentication required.' });
   return null;
 }
@@ -249,9 +229,13 @@ app.get('/api/bootstrap', async (req, res) => {
     const [instRes, usersRes, oppsRes, notifsRes, bookmarksRes] = await Promise.all([
       pool.query<InstitutionRow>('SELECT * FROM institutions ORDER BY created_at ASC LIMIT 1'),
       pool.query<UserRow>(
-        "SELECT * FROM users WHERE onboarding_completed = TRUE AND TRIM(name) <> '' AND TRIM(department) <> '' AND TRIM(year) <> '' ORDER BY created_at DESC",
+        "SELECT * FROM users WHERE onboarding_completed = TRUE AND TRIM(name) <> '' AND TRIM(department) <> '' AND TRIM(year) <> '' AND id <> $1 ORDER BY created_at DESC",
+        [authUser.id],
       ),
-      pool.query<OpportunityJoinedRow>(`${OPPORTUNITY_JOIN_SQL} ORDER BY o.created_at DESC`),
+      pool.query<OpportunityJoinedRow>(
+        `${OPPORTUNITY_JOIN_SQL} WHERE o.status = 'active' OR o.created_by_id = $1 ORDER BY o.created_at DESC`,
+        [authUser.id],
+      ),
       pool.query<NotificationRow>(
         'SELECT * FROM notifications WHERE user_id = $1 ORDER BY created_at DESC',
         [authUser.id],
@@ -456,7 +440,8 @@ app.get('/api/students', async (req, res) => {
     if (!authUser) return;
 
     const result = await pool.query<UserRow>(
-      "SELECT * FROM users WHERE onboarding_completed = TRUE AND TRIM(name) <> '' AND TRIM(department) <> '' AND TRIM(year) <> '' ORDER BY created_at DESC",
+      "SELECT * FROM users WHERE onboarding_completed = TRUE AND TRIM(name) <> '' AND TRIM(department) <> '' AND TRIM(year) <> '' AND id <> $1 ORDER BY created_at DESC",
+      [authUser.id],
     );
     res.json({ students: result.rows.map(mapPublicStudent) });
   } catch {
@@ -469,7 +454,10 @@ app.get('/api/students/:id', async (req, res) => {
     const authUser = await requireAuthenticatedUser(req, res);
     if (!authUser) return;
 
-    const result = await pool.query<UserRow>('SELECT * FROM users WHERE id = $1', [req.params.id]);
+    const result = await pool.query<UserRow>(
+      "SELECT * FROM users WHERE id = $1 AND onboarding_completed = TRUE AND TRIM(name) <> '' AND TRIM(department) <> '' AND TRIM(year) <> ''",
+      [req.params.id],
+    );
     if (result.rows.length === 0) {
       res.status(404).json({ error: 'Student not found' });
       return;
@@ -486,7 +474,8 @@ app.get('/api/opportunities', async (req, res) => {
     if (!authUser) return;
 
     const result = await pool.query<OpportunityJoinedRow>(
-      `${OPPORTUNITY_JOIN_SQL} ORDER BY o.created_at DESC`,
+      `${OPPORTUNITY_JOIN_SQL} WHERE o.status = 'active' OR o.created_by_id = $1 ORDER BY o.created_at DESC`,
+      [authUser.id],
     );
     res.json({ opportunities: result.rows.map(mapOpportunity) });
   } catch {
@@ -503,7 +492,10 @@ app.get('/api/opportunities/:id', async (req, res) => {
       `${OPPORTUNITY_JOIN_SQL} WHERE o.id = $1`,
       [req.params.id],
     );
-    if (result.rows.length === 0) {
+    if (
+      result.rows.length === 0 ||
+      (result.rows[0].status !== 'active' && result.rows[0].created_by_id !== authUser.id)
+    ) {
       res.status(404).json({ error: 'Opportunity not found' });
       return;
     }
@@ -587,6 +579,46 @@ app.post('/api/opportunities', async (req, res) => {
       `${OPPORTUNITY_JOIN_SQL} WHERE o.id = $1`,
       [id],
     );
+
+    const normalizedSkills = new Set(
+      (Array.isArray(skills) ? skills : []).map((s: unknown) => String(s).trim().toLowerCase()).filter(Boolean),
+    );
+    const cleanPrefDept = String(preferredDepartment || '').trim();
+    const candidatesRes = await pool.query<UserRow>(
+      "SELECT id, department, skills FROM users WHERE id <> $1 AND onboarding_completed = TRUE AND TRIM(name) <> '' AND TRIM(department) <> '' AND TRIM(year) <> '' AND notif_matching_opportunities = TRUE",
+      [authUser.id],
+    );
+    const matchingRecipients = candidatesRes.rows.filter((candidate) => {
+      const deptMatch = cleanPrefDept && cleanPrefDept !== 'Any' && candidate.department === cleanPrefDept;
+      const candidateSkills = Array.isArray(candidate.skills) ? candidate.skills : [];
+      const skillMatch = candidateSkills.some((s) => normalizedSkills.has(String(s).trim().toLowerCase()));
+      return deptMatch || skillMatch;
+    });
+
+    if (matchingRecipients.length > 0) {
+      const notifTitle = `New match: ${String(title).trim()}`;
+      const notifMessage = `${authUser.name} posted a ${type || 'collaboration'} looking for ${String(roleNeeded).trim()}.`;
+      const createdIso = now.toISOString();
+      for (const recipient of matchingRecipients) {
+        await pool.query(
+          `
+            INSERT INTO notifications (
+              id, user_id, type, title, message, related_opportunity_id, created_at, read, action_url
+            )
+            VALUES ($1, $2, 'new_matching_opportunity', $3, $4, $5, $6, FALSE, $7)
+          `,
+          [
+            `notif_${globalThis.crypto.randomUUID()}`,
+            recipient.id,
+            notifTitle,
+            notifMessage,
+            id,
+            createdIso,
+            `/opportunities/${id}`,
+          ],
+        );
+      }
+    }
 
     res.status(201).json({ opportunity: mapOpportunity(createdRes.rows[0]) });
   } catch {

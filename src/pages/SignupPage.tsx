@@ -147,7 +147,7 @@ export function SignupPage() {
           <form onSubmit={handleSubmit} className="space-y-3.5" noValidate>
             <Input
               label="Full Name"
-              placeholder="e.g. Ashwanth V"
+              placeholder="Your full name"
               value={fullName}
               onChange={(e) => {
                 setFullName(e.target.value);
