@@ -1,0 +1,40 @@
+export function mapAuthError(rawMessage?: string): string {
+  const msg = (rawMessage || '').toLowerCase();
+
+  if (!msg) {
+    return 'Something went wrong. Please try again.';
+  }
+  if (msg.includes('skcet_email_required')) {
+    return 'PeerGrid is currently available only to SKCET students. Please use your @skcet.ac.in email address.';
+  }
+  if (
+    msg.includes('already registered') ||
+    msg.includes('already exists') ||
+    msg.includes('user_already_exists')
+  ) {
+    return 'An account with this email already exists.';
+  }
+  if (msg.includes('invalid login credentials') || msg.includes('invalid_credentials')) {
+    return 'Incorrect email or password.';
+  }
+  if (msg.includes('invalid email') || msg.includes('unable to validate email')) {
+    return 'Please enter a valid email address.';
+  }
+  if (msg.includes('password') && (msg.includes('least') || msg.includes('weak') || msg.includes('short'))) {
+    return 'Password must be at least 6 characters long.';
+  }
+  if (msg.includes('provider is not enabled') || msg.includes('unsupported provider')) {
+    return 'Google sign-in is not enabled on this project yet.';
+  }
+  if (msg.includes('email not confirmed')) {
+    return "We couldn't complete your sign-in because email confirmation is enabled in Supabase.";
+  }
+  if (msg.includes('rate limit') || msg.includes('too many requests')) {
+    return 'Too many attempts. Please wait a moment and try again.';
+  }
+  if (msg.includes('fetch') || msg.includes('network') || msg.includes('failed to fetch')) {
+    return 'Unable to connect right now. Please check your internet connection and try again.';
+  }
+
+  return "We couldn't complete that request. Please try again.";
+}
