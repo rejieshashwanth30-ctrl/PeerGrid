@@ -147,7 +147,24 @@ export function mapUser(row: UserRow): User {
   };
 }
 
-export function mapPublicStudent(row: UserRow): Student {
+export interface PublicStudentRow {
+  id: string;
+  institution_id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  department: DepartmentCode;
+  year: YearOfStudy;
+  skills: string[];
+  interested_in: InterestCategory[];
+  availability: AvailabilityStatus;
+  bio: string | null;
+  show_email: boolean;
+  show_phone: boolean;
+  created_at: Date | string;
+}
+
+export function mapPublicStudent(row: PublicStudentRow): Student {
   return {
     id: row.id,
     institutionId: row.institution_id,

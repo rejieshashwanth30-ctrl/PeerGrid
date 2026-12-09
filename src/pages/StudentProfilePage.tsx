@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ContactModal } from '../components/domain/ContactModal';
@@ -7,15 +7,60 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorState } from '../components/ui/ErrorState';
 import { ProfileSkeleton } from '../components/ui/Skeleton';
 import { useApp } from '../context/AppContext';
-import { collabService } from '../services/collabService';
+import { apiClient, ApiError } from '../services/apiClient';
+import type { Student } from '../types/domain';
 
 export function StudentProfilePage() {
   const { id } = useParams<{ id: string }>();
-  const { students, currentUser, isLoadingData, dataError, refreshData } = useApp();
+  const { currentUser, isLoadingData, dataError, refreshData } = useApp();
   const navigate = useNavigate();
   const [contactOpen, setContactOpen] = useState(false);
 
   const isOwnProfile = !id || (currentUser !== null && id === currentUser.id);
+
+  const [fetchedStudent, setFetchedStudent] = useState<Student | null>(null);
+  const [loadingStudent, setLoadingStudent] = useState(false);
+  const [notFound, setNotFound] = useState(false);
+  const [fetchError, setFetchError] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
+
+  useEffect(() => {
+    if (isOwnProfile || !id) {
+      setFetchedStudent(null);
+      setLoadingStudent(false);
+      setNotFound(false);
+      setFetchError(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setLoadingStudent(true);
+    setNotFound(false);
+    setFetchError(false);
+
+    apiClient
+      .getStudentById(id, controller.signal)
+      .then((res) => {
+        setFetchedStudent(res.student);
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (err instanceof ApiError && err.status === 404) {
+          setNotFound(true);
+        } else {
+          setFetchError(true);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingStudent(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [id, isOwnProfile, reloadNonce]);
 
   const student = useMemo(() => {
     if (isOwnProfile && currentUser) {
@@ -35,18 +80,28 @@ export function StudentProfilePage() {
         createdAt: currentUser.createdAt,
       };
     }
-    return id ? collabService.getStudentById(students, id) : undefined;
-  }, [id, isOwnProfile, currentUser, students]);
+    return fetchedStudent;
+  }, [isOwnProfile, currentUser, fetchedStudent]);
 
-  if (isLoadingData && !student) {
+  if ((isLoadingData && isOwnProfile && !student) || (!isOwnProfile && loadingStudent && !student)) {
     return <ProfileSkeleton />;
   }
 
-  if (dataError && !student) {
-    return <ErrorState onRetry={refreshData} />;
+  if ((isOwnProfile && dataError && !student) || (!isOwnProfile && fetchError && !student)) {
+    return (
+      <ErrorState
+        onRetry={() => {
+          if (isOwnProfile) {
+            refreshData();
+          } else {
+            setReloadNonce((n) => n + 1);
+          }
+        }}
+      />
+    );
   }
 
-  if (!student) {
+  if (notFound || !student) {
     return (
       <EmptyState
         title="Student not found"

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ContactModal } from '../components/domain/ContactModal';
@@ -7,7 +7,9 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorState } from '../components/ui/ErrorState';
 import { ProfileSkeleton } from '../components/ui/Skeleton';
 import { useApp } from '../context/AppContext';
+import { apiClient, ApiError } from '../services/apiClient';
 import { collabService } from '../services/collabService';
+import type { Opportunity } from '../types/domain';
 
 export function OpportunityDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -24,17 +26,68 @@ export function OpportunityDetailPage() {
   const navigate = useNavigate();
   const [contactOpen, setContactOpen] = useState(false);
 
-  const opportunity = id ? collabService.getOpportunityById(opportunities, id) : undefined;
+  const cachedOpportunity = id ? collabService.getOpportunityById(opportunities, id) : undefined;
+  const [fetchedOpportunity, setFetchedOpportunity] = useState<Opportunity | null>(null);
+  const [loadingItem, setLoadingItem] = useState(false);
+  const [notFound, setNotFound] = useState(false);
+  const [fetchError, setFetchError] = useState(false);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
-  if (isLoadingData && !opportunity) {
+  useEffect(() => {
+    if (!id || cachedOpportunity) {
+      setLoadingItem(false);
+      setNotFound(false);
+      setFetchError(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setLoadingItem(true);
+    setNotFound(false);
+    setFetchError(false);
+
+    apiClient
+      .getOpportunityById(id, controller.signal)
+      .then((res) => {
+        setFetchedOpportunity(res.opportunity);
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (err instanceof ApiError && err.status === 404) {
+          setNotFound(true);
+        } else {
+          setFetchError(true);
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoadingItem(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [id, cachedOpportunity, reloadNonce]);
+
+  const opportunity = cachedOpportunity ?? fetchedOpportunity ?? undefined;
+
+  if ((isLoadingData || loadingItem) && !opportunity) {
     return <ProfileSkeleton />;
   }
 
-  if (dataError && !opportunity) {
-    return <ErrorState onRetry={refreshData} />;
+  if ((dataError || fetchError) && !opportunity) {
+    return (
+      <ErrorState
+        onRetry={() => {
+          refreshData();
+          setReloadNonce((n) => n + 1);
+        }}
+      />
+    );
   }
 
-  if (!opportunity) {
+  if (notFound || !opportunity) {
     return (
       <EmptyState
         title="Opportunity not found"

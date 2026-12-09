@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { Bell, CheckCheck } from 'lucide-react';
 import { NotificationItem } from '../components/domain/NotificationItem';
 import { WebPushPrompt } from '../components/domain/WebPushPrompt';
@@ -13,12 +13,17 @@ export function NotificationsPage() {
   const {
     notifications,
     unreadCount,
+    notificationsHasMore,
+    loadMoreNotifications,
     isLoadingData,
     dataError,
     refreshData,
     markNotificationRead,
     markAllNotificationsRead,
   } = useApp();
+
+  const [markingAll, setMarkingAll] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
 
   const { todayItems, olderItems } = useMemo(() => {
     const today = [];
@@ -47,10 +52,16 @@ export function NotificationsPage() {
           <Button
             variant="secondary"
             size="sm"
-            onClick={markAllNotificationsRead}
+            disabled={markingAll}
+            onClick={async () => {
+              if (markingAll) return;
+              setMarkingAll(true);
+              await markAllNotificationsRead();
+              setMarkingAll(false);
+            }}
             leftIcon={<CheckCheck className="h-4 w-4" />}
           >
-            Mark all as read
+            {markingAll ? 'Updating...' : 'Mark all as read'}
           </Button>
         )}
       </header>
@@ -107,6 +118,24 @@ export function NotificationsPage() {
                 ))}
               </div>
             </section>
+          )}
+
+          {notificationsHasMore && (
+            <div className="flex justify-center pt-1">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={loadingMore}
+                onClick={async () => {
+                  if (loadingMore) return;
+                  setLoadingMore(true);
+                  await loadMoreNotifications();
+                  setLoadingMore(false);
+                }}
+              >
+                {loadingMore ? 'Loading...' : 'Load older notifications'}
+              </Button>
+            </div>
           )}
         </div>
       )}

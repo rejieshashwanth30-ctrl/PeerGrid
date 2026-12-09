@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Briefcase, Plus } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { FilterBar } from '../components/domain/FilterBar';
@@ -12,31 +12,28 @@ import { Select } from '../components/ui/Select';
 import { CardSkeleton } from '../components/ui/Skeleton';
 import { OPPORTUNITY_AVAILABILITY_OPTIONS, OPPORTUNITY_TYPE_OPTIONS } from '../config/institution';
 import { useApp } from '../context/AppContext';
-import { collabService } from '../services/collabService';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { apiClient } from '../services/apiClient';
 import type {
   DepartmentCode,
+  Opportunity,
   OpportunityAvailability,
   OpportunitySort,
   OpportunityType,
   YearOfStudy,
 } from '../types/domain';
 
+const PAGE_LIMIT = 12;
+
 export function OpportunitiesPage() {
-  const {
-    opportunities,
-    institution,
-    currentUser,
-    dismissedOpportunityIds,
-    isLoadingData,
-    dataError,
-    refreshData,
-  } = useApp();
+  const { institution, dismissedOpportunityIds } = useApp();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
 
   const initialSort = (searchParams.get('sort') as OpportunitySort) || 'newest';
 
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 280);
   const [type, setType] = useState<OpportunityType | 'All'>('All');
   const [department, setDepartment] = useState<DepartmentCode | 'All'>('All');
   const [year, setYear] = useState<YearOfStudy | 'All'>('All');
@@ -44,6 +41,15 @@ export function OpportunitiesPage() {
   const [availability, setAvailability] = useState<OpportunityAvailability | 'All'>('All');
   const [sort, setSort] = useState<OpportunitySort>(initialSort);
   const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const [items, setItems] = useState<Opportunity[]>([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   const activeFilterCount = useMemo(() => {
     let count = 0;
@@ -65,33 +71,94 @@ export function OpportunitiesPage() {
     setSort('newest');
   };
 
-  const filteredOpportunities = useMemo(() => {
-    const visible = opportunities.filter((o) => !dismissedOpportunityIds.includes(o.id));
-    return collabService.filterOpportunities(
-      visible,
-      {
-        search,
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setFetchError(null);
+    setPage(1);
+
+    apiClient
+      .getOpportunities(
+        {
+          q: debouncedSearch.trim(),
+          type,
+          department,
+          year,
+          skill: selectedSkill,
+          availability,
+          sort,
+          page: 1,
+          limit: PAGE_LIMIT,
+        },
+        controller.signal,
+      )
+      .then((res) => {
+        setItems(res.opportunities);
+        setTotal(res.total);
+        setHasMore(res.hasMore);
+        setPage(res.page);
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setFetchError("We're having trouble loading this right now. Please try again.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [debouncedSearch, type, department, year, selectedSkill, availability, sort, reloadNonce]);
+
+  const handleLoadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    const nextPage = page + 1;
+    try {
+      const res = await apiClient.getOpportunities({
+        q: debouncedSearch.trim(),
         type,
         department,
         year,
-        skills: selectedSkill === 'All' ? [] : [selectedSkill],
+        skill: selectedSkill,
         availability,
         sort,
-      },
-      currentUser,
-    );
+        page: nextPage,
+        limit: PAGE_LIMIT,
+      });
+      setItems((prev) => {
+        const seen = new Set(prev.map((o) => o.id));
+        const added = res.opportunities.filter((o) => !seen.has(o.id));
+        return [...prev, ...added];
+      });
+      setTotal(res.total);
+      setHasMore(res.hasMore);
+      setPage(res.page);
+    } catch {
+      setFetchError("We're having trouble loading more opportunities right now.");
+    } finally {
+      setLoadingMore(false);
+    }
   }, [
-    opportunities,
-    dismissedOpportunityIds,
-    search,
-    type,
-    department,
-    year,
-    selectedSkill,
     availability,
+    debouncedSearch,
+    department,
+    hasMore,
+    loadingMore,
+    page,
+    selectedSkill,
     sort,
-    currentUser,
+    type,
+    year,
   ]);
+
+  const visibleOpportunities = useMemo(
+    () => items.filter((o) => !dismissedOpportunityIds.includes(o.id)),
+    [items, dismissedOpportunityIds],
+  );
 
   const filterFields = (
     <>
@@ -197,22 +264,39 @@ export function OpportunitiesPage() {
         </FilterBar>
       </div>
 
-      {isLoadingData && opportunities.length === 0 ? (
+      {loading && visibleOpportunities.length === 0 ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <CardSkeleton />
           <CardSkeleton />
           <CardSkeleton />
           <CardSkeleton />
         </div>
-      ) : dataError && opportunities.length === 0 ? (
-        <ErrorState onRetry={refreshData} />
-      ) : filteredOpportunities.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {filteredOpportunities.map((opp) => (
-            <OpportunityCard key={opp.id} opportunity={opp} />
-          ))}
+      ) : fetchError && visibleOpportunities.length === 0 ? (
+        <ErrorState onRetry={() => setReloadNonce((n) => n + 1)} />
+      ) : visibleOpportunities.length > 0 ? (
+        <div className="space-y-5">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {visibleOpportunities.map((opp) => (
+              <OpportunityCard key={opp.id} opportunity={opp} />
+            ))}
+          </div>
+
+          {hasMore && (
+            <div className="flex justify-center pt-1">
+              <Button
+                variant="secondary"
+                size="md"
+                onClick={handleLoadMore}
+                disabled={loadingMore}
+              >
+                {loadingMore
+                  ? 'Loading...'
+                  : `Load more opportunities (${items.length} of ${total})`}
+              </Button>
+            </div>
+          )}
         </div>
-      ) : activeFilterCount > 0 || search.trim() ? (
+      ) : activeFilterCount > 0 || debouncedSearch.trim() ? (
         <EmptyState
           icon={<Briefcase className="h-5 w-5" />}
           title="No opportunities match your filters."

@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { CreateOpportunityForm } from '../components/domain/CreateOpportunityForm';
 import { EmptyState } from '../components/ui/EmptyState';
+import { ProfileSkeleton } from '../components/ui/Skeleton';
 import { useApp } from '../context/AppContext';
-import type { CreateOpportunityPayload } from '../types/domain';
+import { apiClient, ApiError } from '../services/apiClient';
+import type { CreateOpportunityPayload, Opportunity } from '../types/domain';
 
 export function CreateOpportunityPage() {
   const { id } = useParams<{ id: string }>();
@@ -13,9 +15,44 @@ export function CreateOpportunityPage() {
   const [submitting, setSubmitting] = useState(false);
 
   const isEditMode = Boolean(id);
-  const existing = id ? opportunities.find((o) => o.id === id) : undefined;
+  const cached = id ? opportunities.find((o) => o.id === id) : undefined;
+  const [fetched, setFetched] = useState<Opportunity | null>(null);
+  const [loadingExisting, setLoadingExisting] = useState(Boolean(isEditMode && !cached));
+  const [notFound, setNotFound] = useState(false);
 
-  if (isEditMode && !existing) {
+  useEffect(() => {
+    if (!isEditMode || !id || cached) {
+      setLoadingExisting(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setLoadingExisting(true);
+    setNotFound(false);
+
+    apiClient
+      .getOpportunityById(id, controller.signal)
+      .then((res) => setFetched(res.opportunity))
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        if (err instanceof ApiError && err.status === 404) setNotFound(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingExisting(false);
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [id, isEditMode, cached]);
+
+  const existing = cached ?? fetched ?? undefined;
+
+  if (isEditMode && loadingExisting && !existing) {
+    return <ProfileSkeleton />;
+  }
+
+  if (isEditMode && (notFound || !existing)) {
     return (
       <EmptyState
         title="Opportunity not found"
@@ -38,6 +75,7 @@ export function CreateOpportunityPage() {
   }
 
   const handleSubmit = async (payload: CreateOpportunityPayload) => {
+    if (submitting) return;
     setSubmitting(true);
     if (isEditMode && existing) {
       const ok = await updateOpportunity(existing.id, {

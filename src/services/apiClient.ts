@@ -15,44 +15,202 @@ import type {
 export interface BootstrapResponse {
   institution: InstitutionConfig;
   currentUser: User;
-  students: Student[];
   opportunities: Opportunity[];
   notifications: NotificationItemData[];
+  unreadCount: number;
   savedOpportunityIds: string[];
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+export interface PaginatedStudentsResponse {
+  students: Student[];
+  total: number;
+  page: number;
+  limit: number;
+  hasMore: boolean;
+}
+
+export interface PaginatedOpportunitiesResponse {
+  opportunities: Opportunity[];
+  total: number;
+  page: number;
+  limit: number;
+  hasMore: boolean;
+}
+
+export interface PaginatedNotificationsResponse {
+  notifications: NotificationItemData[];
+  unreadCount: number;
+  total: number;
+  page: number;
+  limit: number;
+  hasMore: boolean;
+}
+
+export interface StudentsQueryParams {
+  q?: string;
+  department?: string;
+  year?: string;
+  skill?: string;
+  interestedIn?: string;
+  availability?: string;
+  page?: number;
+  limit?: number;
+}
+
+export interface OpportunitiesQueryParams {
+  q?: string;
+  type?: string;
+  department?: string;
+  year?: string;
+  skill?: string;
+  availability?: string;
+  sort?: string;
+  mine?: boolean;
+  status?: 'active' | 'expired' | 'all';
+  page?: number;
+  limit?: number;
+}
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+
+  constructor(status: number, message: string, code?: string) {
+    super(message);
+    this.status = status;
+    this.code = code;
+  }
+}
+
+const REQUEST_TIMEOUT_MS = 12_000;
+const inflightGets = new Map<string, Promise<unknown>>();
+let sessionTokenPromise: Promise<string | null> | null = null;
+
+async function getAccessToken(): Promise<string | null> {
+  if (!supabase) return null;
+  if (!sessionTokenPromise) {
+    sessionTokenPromise = supabase.auth
+      .getSession()
+      .then(({ data }) => data.session?.access_token ?? null)
+      .catch(() => null)
+      .finally(() => {
+        sessionTokenPromise = null;
+      });
+  }
+  return sessionTokenPromise;
+}
+
+function isRetryableTransientError(err: unknown): boolean {
+  if (err instanceof DOMException && err.name === 'AbortError') return false;
+  if (err instanceof ApiError) {
+    return err.status === 503 || err.status === 502 || err.status === 504;
+  }
+  return err instanceof TypeError; // network failure
+}
+
+function buildQueryString(params: Record<string, string | number | boolean | undefined>): string {
+  const qs = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '' && value !== 'All') {
+      qs.set(key, String(value));
+    }
+  }
+  const encoded = qs.toString();
+  return encoded ? `?${encoded}` : '';
+}
+
+async function executeFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
   if (!headers.has('Content-Type') && options.body) {
     headers.set('Content-Type', 'application/json');
   }
-  if (supabase && !headers.has('Authorization')) {
-    const { data } = await supabase.auth.getSession();
-    const token = data.session?.access_token;
+  if (!headers.has('Authorization')) {
+    const token = await getAccessToken();
     if (token) {
       headers.set('Authorization', `Bearer ${token}`);
     }
   }
 
-  const response = await fetch(path, {
-    ...options,
-    headers,
-  });
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
-  if (!response.ok) {
-    const payload = await response.json().catch(() => null) as { error?: string } | null;
-    throw new Error(payload?.error || `Request failed (${response.status})`);
+  const externalSignal = options.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      window.clearTimeout(timeoutId);
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
   }
 
-  return (await response.json()) as T;
+  try {
+    const response = await fetch(path, {
+      ...options,
+      headers,
+      signal: controller.signal,
+    });
+
+    if (!response.ok) {
+      const payload = (await response.json().catch(() => null)) as {
+        error?: string;
+        code?: string;
+      } | null;
+      throw new ApiError(
+        response.status,
+        payload?.error || `Request failed (${response.status})`,
+        payload?.code,
+      );
+    }
+
+    return (await response.json()) as T;
+  } finally {
+    window.clearTimeout(timeoutId);
+    externalSignal?.removeEventListener('abort', onExternalAbort);
+  }
+}
+
+async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const method = (options.method || 'GET').toUpperCase();
+  const isIdempotentGet = method === 'GET' && !options.signal;
+
+  if (isIdempotentGet) {
+    const existing = inflightGets.get(path);
+    if (existing) {
+      return existing as Promise<T>;
+    }
+  }
+
+  const run = async (): Promise<T> => {
+    try {
+      return await executeFetch<T>(path, options);
+    } catch (err) {
+      // Bounded single retry only for safe idempotent GET on transient 503/network failures
+      if (method === 'GET' && !options.signal?.aborted && isRetryableTransientError(err)) {
+        await new Promise((resolve) => window.setTimeout(resolve, 350));
+        return executeFetch<T>(path, options);
+      }
+      throw err;
+    }
+  };
+
+  if (isIdempotentGet) {
+    const promise = run().finally(() => {
+      inflightGets.delete(path);
+    });
+    inflightGets.set(path, promise);
+    return promise;
+  }
+
+  return run();
 }
 
 export const apiClient = {
   getHealth(): Promise<{
+    status: string;
     ok: boolean;
     database: string;
     supabaseConfigured: boolean;
-    now: string;
   }> {
     return request('/api/health');
   },
@@ -63,6 +221,59 @@ export const apiClient = {
 
   bootstrap(): Promise<BootstrapResponse> {
     return request('/api/bootstrap');
+  },
+
+  getStudents(
+    params: StudentsQueryParams = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedStudentsResponse> {
+    const qs = buildQueryString({
+      q: params.q,
+      department: params.department,
+      year: params.year,
+      skill: params.skill,
+      interestedIn: params.interestedIn,
+      availability: params.availability,
+      page: params.page,
+      limit: params.limit,
+    });
+    return request(`/api/students${qs}`, { signal });
+  },
+
+  getStudentById(id: string, signal?: AbortSignal): Promise<{ student: Student }> {
+    return request(`/api/students/${encodeURIComponent(id)}`, { signal });
+  },
+
+  getOpportunities(
+    params: OpportunitiesQueryParams = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedOpportunitiesResponse> {
+    const qs = buildQueryString({
+      q: params.q,
+      type: params.type,
+      department: params.department,
+      year: params.year,
+      skill: params.skill,
+      availability: params.availability,
+      sort: params.sort,
+      mine: params.mine ? 'true' : undefined,
+      status: params.status,
+      page: params.page,
+      limit: params.limit,
+    });
+    return request(`/api/opportunities${qs}`, { signal });
+  },
+
+  getOpportunityById(id: string, signal?: AbortSignal): Promise<{ opportunity: Opportunity }> {
+    return request(`/api/opportunities/${encodeURIComponent(id)}`, { signal });
+  },
+
+  getNotifications(
+    params: { page?: number; limit?: number } = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedNotificationsResponse> {
+    const qs = buildQueryString({ page: params.page, limit: params.limit });
+    return request(`/api/notifications${qs}`, { signal });
   },
 
   syncSupabaseUser(payload: { name?: string }): Promise<{

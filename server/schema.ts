@@ -102,6 +102,57 @@ export async function ensureSchema(): Promise<void> {
       message TEXT NOT NULL,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
+
+    -- Targeted production indexes matching query predicates & sort order
+    CREATE INDEX IF NOT EXISTS idx_users_discover
+      ON users (department, year, availability, created_at DESC)
+      WHERE onboarding_completed = TRUE;
+
+    CREATE INDEX IF NOT EXISTS idx_users_email_lower
+      ON users (LOWER(email));
+
+    CREATE INDEX IF NOT EXISTS idx_users_skills_gin
+      ON users USING GIN (skills);
+
+    CREATE INDEX IF NOT EXISTS idx_users_interests_gin
+      ON users USING GIN (interested_in);
+
+    CREATE INDEX IF NOT EXISTS idx_opportunities_status_created
+      ON opportunities (status, created_at DESC);
+
+    CREATE INDEX IF NOT EXISTS idx_opportunities_owner_created
+      ON opportunities (created_by_id, created_at DESC);
+
+    CREATE INDEX IF NOT EXISTS idx_opportunities_filters
+      ON opportunities (type, preferred_department, preferred_year, availability)
+      WHERE status = 'active';
+
+    CREATE INDEX IF NOT EXISTS idx_opportunities_expires
+      ON opportunities (expires_at ASC)
+      WHERE status = 'active';
+
+    CREATE INDEX IF NOT EXISTS idx_opportunities_skills_gin
+      ON opportunities USING GIN (skills);
+
+    CREATE INDEX IF NOT EXISTS idx_notifications_user_created
+      ON notifications (user_id, created_at DESC);
+
+    CREATE INDEX IF NOT EXISTS idx_notifications_user_unread
+      ON notifications (user_id)
+      WHERE read = FALSE;
+
+    CREATE INDEX IF NOT EXISTS idx_contact_requests_dedup
+      ON contact_requests (sender_id, recipient_student_id, opportunity_id, created_at DESC);
+
+    -- Deduplicate any pre-existing notification subscriptions before enforcing unique index
+    DELETE FROM notification_subscriptions a
+    USING notification_subscriptions b
+    WHERE a.ctid < b.ctid
+      AND a.user_id = b.user_id
+      AND a.endpoint = b.endpoint;
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_notif_subs_user_endpoint
+      ON notification_subscriptions (user_id, endpoint);
   `);
 
   // Ensure institution metadata exists idempotently

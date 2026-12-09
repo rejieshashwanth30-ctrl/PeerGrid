@@ -3,11 +3,10 @@ import React, {
   useCallback,
   useContext,
   useEffect,
-  useMemo,
   useRef,
   useState,
 } from 'react';
-import { apiClient } from '../services/apiClient';
+import { apiClient, ApiError } from '../services/apiClient';
 import { collabService } from '../services/collabService';
 import type {
   ContactRequestPayload,
@@ -17,11 +16,10 @@ import type {
   NotificationSubscription,
   Opportunity,
   PushPermissionState,
-  Student,
   UpdateOpportunityPayload,
   User,
 } from '../types/domain';
-import { mapAuthError } from '../utils/authErrors';
+import { mapAuthError, mapOperationError } from '../utils/authErrors';
 import { isAllowedInstitutionEmail, normalizeEmail } from '../utils/emailDomain';
 import { clearPrivateServiceWorkerCaches } from '../utils/pwa/registerSw';
 import { supabase } from '../utils/supabase/client';
@@ -66,10 +64,11 @@ interface AppContextValue {
   clearAuthRestrictionError: () => void;
   isLoadingData: boolean;
   dataError: string | null;
-  students: Student[];
   opportunities: Opportunity[];
   notifications: NotificationItemData[];
   unreadCount: number;
+  notificationsHasMore: boolean;
+  loadMoreNotifications: () => Promise<void>;
   savedOpportunityIds: string[];
   dismissedOpportunityIds: string[];
   pushPermission: PushPermissionState;
@@ -164,9 +163,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
 
-  const [students, setStudents] = useState<Student[]>([]);
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
   const [notifications, setNotifications] = useState<NotificationItemData[]>([]);
+  const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [notificationsPage, setNotificationsPage] = useState<number>(1);
+  const [notificationsHasMore, setNotificationsHasMore] = useState<boolean>(false);
   const [savedOpportunityIds, setSavedOpportunityIds] = useState<string[]>([]);
   const [dismissedOpportunityIds, setDismissedOpportunityIds] = useState<string[]>([]);
 
@@ -180,6 +181,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   const manualAuthInFlightRef = useRef(false);
+  const refreshInFlightRef = useRef<Promise<User | null> | null>(null);
+  const institutionIdRef = useRef(institution.id);
+  const auth401HandledRef = useRef(false);
+
+  useEffect(() => {
+    institutionIdRef.current = institution.id;
+  }, [institution.id]);
 
   const clearAuthRestrictionError = useCallback(() => {
     setAuthRestrictionError(null);
@@ -201,9 +209,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setIsAuthenticated(false);
     setCurrentUser(null);
     setProfileSyncStatus('IDLE');
-    setStudents([]);
     setOpportunities([]);
     setNotifications([]);
+    setUnreadCount(0);
+    setNotificationsPage(1);
+    setNotificationsHasMore(false);
     setSavedOpportunityIds([]);
     setDismissedOpportunityIds([]);
     setDataError(null);
@@ -221,36 +231,56 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const refreshData = useCallback(async (): Promise<User | null> => {
-    setIsLoadingData(true);
-    setDataError(null);
-    setProfileSyncStatus('PROFILE_SYNC_PENDING');
-    try {
-      const data = await apiClient.bootstrap();
-      setInstitution(data.institution);
-      setCurrentUser(data.currentUser);
-      setIsAuthenticated(true);
-      setStudents(data.students);
-      setOpportunities(data.opportunities);
-      setNotifications(data.notifications);
-      setSavedOpportunityIds(data.savedOpportunityIds);
-      setAuthRestrictionError(null);
-      setProfileSyncStatus('PROFILE_SYNC_SUCCESS');
-      return data.currentUser;
-    } catch (err) {
-      const msg = (err as Error).message || '';
-      if (msg.includes('SKCET_EMAIL_REQUIRED')) {
-        await rejectNonInstitutionSession(
-          'PeerGrid is currently available only to SKCET students. Please use your @skcet.ac.in email address.',
-        );
-        return null;
-      }
-      setProfileSyncStatus('PROFILE_SYNC_FAILED');
-      setDataError("We couldn't load this right now. Please try again.");
-      return null;
-    } finally {
-      setIsLoadingData(false);
+    if (refreshInFlightRef.current) {
+      return refreshInFlightRef.current;
     }
-  }, [rejectNonInstitutionSession]);
+
+    const task = (async (): Promise<User | null> => {
+      setIsLoadingData(true);
+      setDataError(null);
+      setProfileSyncStatus('PROFILE_SYNC_PENDING');
+      try {
+        const data = await apiClient.bootstrap();
+        auth401HandledRef.current = false;
+        setInstitution(data.institution);
+        setCurrentUser(data.currentUser);
+        setIsAuthenticated(true);
+        setOpportunities(data.opportunities);
+        setNotifications(data.notifications);
+        setUnreadCount(data.unreadCount);
+        setNotificationsPage(1);
+        setNotificationsHasMore(data.notifications.length >= 25);
+        setSavedOpportunityIds(data.savedOpportunityIds);
+        setAuthRestrictionError(null);
+        setProfileSyncStatus('PROFILE_SYNC_SUCCESS');
+        return data.currentUser;
+      } catch (err) {
+        if (err instanceof ApiError && (err.code === 'SKCET_EMAIL_REQUIRED' || err.status === 403)) {
+          await rejectNonInstitutionSession(
+            'PeerGrid is currently available only to SKCET students. Please use your @skcet.ac.in email address.',
+          );
+          return null;
+        }
+        // Prevent 401 refresh loops if session token is revoked/invalid
+        if (err instanceof ApiError && err.status === 401 && !auth401HandledRef.current) {
+          auth401HandledRef.current = true;
+          await supabase?.auth.signOut().catch(() => {});
+          clearSessionState();
+          await clearPrivateServiceWorkerCaches();
+          return null;
+        }
+        setProfileSyncStatus('PROFILE_SYNC_FAILED');
+        setDataError("We're having trouble loading this right now. Please try again.");
+        return null;
+      } finally {
+        setIsLoadingData(false);
+        refreshInFlightRef.current = null;
+      }
+    })();
+
+    refreshInFlightRef.current = task;
+    return task;
+  }, [clearSessionState, rejectNonInstitutionSession]);
 
   const retryProfileSync = useCallback(async (): Promise<boolean> => {
     const user = await refreshData();
@@ -279,11 +309,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       setIsAuthenticated(true);
       const synced = await refreshData();
-      if (!synced && active) {
+      if (!synced && active && !auth401HandledRef.current) {
         // Keep authenticated Supabase session intact even if Neon API sync failed transiently
-        setCurrentUser((prev) => prev ?? buildPendingSyncShell(sessionUser, institution.id));
+        setCurrentUser((prev) => prev ?? buildPendingSyncShell(sessionUser, institutionIdRef.current));
       }
     }
+
+    let initialBootstrapped = false;
 
     async function initSession() {
       if (!supabase) {
@@ -302,6 +334,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!active) return;
 
         if (session?.user?.email && session.access_token) {
+          initialBootstrapped = true;
           await validateAndLoadSession(session.user);
           if (active) setAuthChecking(false);
         } else {
@@ -329,6 +362,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } = supabase.auth.onAuthStateChange((event, session) => {
       if (!active) return;
       if (event === 'SIGNED_OUT') {
+        auth401HandledRef.current = false;
         clearSessionState();
         setAuthChecking(false);
         return;
@@ -339,6 +373,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         session.access_token
       ) {
         if (manualAuthInFlightRef.current) return;
+        // Skip redundant immediate SIGNED_IN fired alongside initSession on mount
+        if (event === 'SIGNED_IN' && initialBootstrapped) {
+          initialBootstrapped = false;
+          return;
+        }
         setAuthChecking(false);
         validateAndLoadSession(session.user);
       }
@@ -348,7 +387,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       active = false;
       subscription.unsubscribe();
     };
-  }, [clearSessionState, institution.id, refreshData, rejectNonInstitutionSession]);
+  }, [clearSessionState, refreshData, rejectNonInstitutionSession]);
 
   const signInWithSupabase = useCallback(
     async (email: string, password: string): Promise<AuthActionResult> => {
@@ -559,7 +598,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setProfileSyncStatus('PROFILE_SYNC_FAILED');
         showToast({
           title: 'Could not save profile',
-          description: mapAuthError((err as Error).message),
+          description: mapOperationError((err as Error).message),
           variant: 'warning',
         });
         return false;
@@ -573,25 +612,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       try {
         const { user } = await apiClient.updateMe(patch);
         setCurrentUser(user);
-        setStudents((prev) =>
-          prev.map((s) =>
-            s.id === user.id
-              ? {
-                  ...s,
-                  name: user.name,
-                  email: user.contactPreferences.showEmail ? user.email : '',
-                  phone: user.contactPreferences.showPhone ? user.phone : undefined,
-                  department: user.department,
-                  year: user.year,
-                  skills: user.skills,
-                  interestedIn: user.interestedIn,
-                  availability: user.availability,
-                  bio: user.bio,
-                  contactPreferences: user.contactPreferences,
-                }
-              : s,
-          ),
-        );
         setOpportunities((prev) =>
           prev.map((opp) =>
             opp.createdById === user.id
@@ -615,7 +635,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         showToast({
           title: 'Could not save preferences',
-          description: mapAuthError((err as Error).message),
+          description: mapOperationError((err as Error).message),
           variant: 'warning',
         });
         return false;
@@ -628,7 +648,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (payload: CreateOpportunityPayload): Promise<Opportunity | null> => {
       try {
         const { opportunity } = await apiClient.createOpportunity(payload);
-        setOpportunities((prev) => [opportunity, ...prev]);
+        setOpportunities((prev) =>
+          prev.some((o) => o.id === opportunity.id) ? prev : [opportunity, ...prev],
+        );
         showToast({
           title: 'Opportunity posted',
           description: 'Students matching your requirements can now discover it.',
@@ -638,7 +660,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         showToast({
           title: 'Could not post opportunity',
-          description: mapAuthError((err as Error).message),
+          description: mapOperationError((err as Error).message),
           variant: 'warning',
         });
         return null;
@@ -657,7 +679,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         showToast({
           title: 'Could not update opportunity',
-          description: mapAuthError((err as Error).message),
+          description: mapOperationError((err as Error).message),
           variant: 'warning',
         });
         return false;
@@ -675,13 +697,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setOpportunities((prev) => prev.map((opp) => (opp.id === id ? opportunity : opp)));
         if (notification) {
           setNotifications((prev) => [notification, ...prev]);
+          setUnreadCount((c) => c + 1);
         }
         showToast({ title: 'Opportunity closed', description: 'Moved to Expired / Closed tab.' });
         return true;
       } catch (err) {
         showToast({
           title: 'Could not close opportunity',
-          description: mapAuthError((err as Error).message),
+          description: mapOperationError((err as Error).message),
           variant: 'warning',
         });
         return false;
@@ -720,7 +743,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const markNotificationRead = useCallback(async (id: string) => {
-    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    setNotifications((prev) => {
+      const target = prev.find((n) => n.id === id);
+      if (target && !target.read) {
+        setUnreadCount((c) => Math.max(0, c - 1));
+      }
+      return prev.map((n) => (n.id === id ? { ...n, read: true } : n));
+    });
     try {
       await apiClient.markNotificationRead(id);
     } catch {
@@ -730,6 +759,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const markAllNotificationsRead = useCallback(async () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setUnreadCount(0);
     try {
       await apiClient.markAllNotificationsRead();
       showToast({ title: 'All notifications marked as read' });
@@ -737,6 +767,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       showToast({ title: 'Could not mark notifications as read', variant: 'warning' });
     }
   }, [showToast]);
+
+  const loadMoreNotifications = useCallback(async () => {
+    if (!notificationsHasMore) return;
+    const nextPage = notificationsPage + 1;
+    try {
+      const res = await apiClient.getNotifications({ page: nextPage, limit: 25 });
+      setNotifications((prev) => {
+        const seen = new Set(prev.map((n) => n.id));
+        const added = res.notifications.filter((n) => !seen.has(n.id));
+        return [...prev, ...added];
+      });
+      setUnreadCount(res.unreadCount);
+      setNotificationsPage(res.page);
+      setNotificationsHasMore(res.hasMore);
+    } catch {
+      showToast({ title: 'Could not load older notifications', variant: 'warning' });
+    }
+  }, [notificationsHasMore, notificationsPage, showToast]);
 
   const sendContactRequest = useCallback(
     async (payload: ContactRequestPayload): Promise<boolean> => {
@@ -764,7 +812,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         showToast({
           title: 'Could not send request',
-          description: mapAuthError((err as Error).message),
+          description: mapOperationError((err as Error).message),
           variant: 'warning',
         });
         return false;
@@ -816,11 +864,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [dismissPushBanner, showToast]);
 
-  const unreadCount = useMemo(
-    () => notifications.filter((n) => !n.read).length,
-    [notifications],
-  );
-
   const value: AppContextValue = {
     institution,
     currentUser,
@@ -831,10 +874,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     clearAuthRestrictionError,
     isLoadingData,
     dataError,
-    students,
     opportunities,
     notifications,
     unreadCount,
+    notificationsHasMore,
+    loadMoreNotifications,
     savedOpportunityIds,
     dismissedOpportunityIds,
     pushPermission,

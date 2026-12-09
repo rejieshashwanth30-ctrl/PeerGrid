@@ -46,3 +46,21 @@ export function mapAuthError(rawMessage?: string): string {
 
   return "We couldn't create your account right now. Please try again.";
 }
+
+export function mapOperationError(rawMessage?: string): string {
+  const msg = (rawMessage || '').trim();
+  const lower = msg.toLowerCase();
+  if (!msg) {
+    return "We're having trouble completing that right now. Please try again.";
+  }
+  if (lower.includes('failed to fetch') || lower.includes('network') || lower.includes('abort')) {
+    return 'Unable to connect right now. Check your internet connection and try again.';
+  }
+  if (lower.includes('temporarily busy') || lower.includes('service unavailable')) {
+    return 'The service is temporarily busy. Please try again.';
+  }
+  if (lower.includes('too many requests')) {
+    return 'Too many requests. Please wait a moment and try again.';
+  }
+  return msg;
+}

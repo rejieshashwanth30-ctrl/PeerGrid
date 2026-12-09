@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Calendar, FileText, Plus, Users } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '../components/ui/Button';
@@ -7,26 +7,57 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorState } from '../components/ui/ErrorState';
 import { CardSkeleton } from '../components/ui/Skeleton';
 import { useApp } from '../context/AppContext';
+import { apiClient } from '../services/apiClient';
+import type { Opportunity } from '../types/domain';
 import { formatShortDate } from '../utils/date';
 
 type PostTab = 'active' | 'expired';
 
 export function MyPostsPage() {
-  const { opportunities, currentUser, isLoadingData, dataError, refreshData, closeOpportunity } =
-    useApp();
+  const { closeOpportunity } = useApp();
   const navigate = useNavigate();
 
   const [tab, setTab] = useState<PostTab>('active');
   const [confirmCloseId, setConfirmCloseId] = useState<string | null>(null);
+  const [closing, setClosing] = useState(false);
 
-  const myPosts = useMemo(
-    () => (currentUser ? opportunities.filter((o) => o.createdById === currentUser.id) : []),
-    [opportunities, currentUser],
-  );
+  const [activePosts, setActivePosts] = useState<Opportunity[]>([]);
+  const [expiredPosts, setExpiredPosts] = useState<Opportunity[]>([]);
+  const [activeTotal, setActiveTotal] = useState(0);
+  const [expiredTotal, setExpiredTotal] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
-  const activePosts = useMemo(() => myPosts.filter((o) => o.status === 'active'), [myPosts]);
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setFetchError(null);
 
-  const expiredPosts = useMemo(() => myPosts.filter((o) => o.status !== 'active'), [myPosts]);
+    Promise.all([
+      apiClient.getOpportunities({ mine: true, status: 'active', page: 1, limit: 30 }, controller.signal),
+      apiClient.getOpportunities({ mine: true, status: 'expired', page: 1, limit: 30 }, controller.signal),
+    ])
+      .then(([activeRes, expiredRes]) => {
+        setActivePosts(activeRes.opportunities);
+        setActiveTotal(activeRes.total);
+        setExpiredPosts(expiredRes.opportunities);
+        setExpiredTotal(expiredRes.total);
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setFetchError("We're having trouble loading this right now. Please try again.");
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, [reloadNonce]);
 
   const displayedPosts = tab === 'active' ? activePosts : expiredPosts;
 
@@ -60,7 +91,7 @@ export function MyPostsPage() {
               : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
-          Active ({activePosts.length})
+          Active ({activeTotal})
         </button>
         <button
           type="button"
@@ -73,17 +104,17 @@ export function MyPostsPage() {
               : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
-          Expired ({expiredPosts.length})
+          Expired ({expiredTotal})
         </button>
       </div>
 
-      {isLoadingData && myPosts.length === 0 ? (
+      {loading && displayedPosts.length === 0 ? (
         <div className="space-y-3.5">
           <CardSkeleton />
           <CardSkeleton />
         </div>
-      ) : dataError && myPosts.length === 0 ? (
-        <ErrorState onRetry={refreshData} />
+      ) : fetchError && displayedPosts.length === 0 ? (
+        <ErrorState onRetry={() => setReloadNonce((n) => n + 1)} />
       ) : displayedPosts.length > 0 ? (
         <div className="space-y-3.5">
           {displayedPosts.map((post) => (
@@ -140,6 +171,7 @@ export function MyPostsPage() {
                     <Button
                       variant="danger"
                       size="sm"
+                      disabled={closing}
                       onClick={() => setConfirmCloseId(post.id)}
                     >
                       Close
@@ -170,15 +202,22 @@ export function MyPostsPage() {
 
       <ConfirmDialog
         open={Boolean(confirmCloseId)}
-        onClose={() => setConfirmCloseId(null)}
-        onConfirm={() => {
-          if (confirmCloseId) {
-            closeOpportunity(confirmCloseId);
+        onClose={() => {
+          if (!closing) setConfirmCloseId(null);
+        }}
+        onConfirm={async () => {
+          if (!confirmCloseId || closing) return;
+          setClosing(true);
+          const ok = await closeOpportunity(confirmCloseId);
+          setClosing(false);
+          setConfirmCloseId(null);
+          if (ok) {
+            setReloadNonce((n) => n + 1);
           }
         }}
         title="Close opportunity?"
         message="Closing this opportunity will hide it from active listings and move it to the Expired tab."
-        confirmLabel="Close Opportunity"
+        confirmLabel={closing ? 'Closing...' : 'Close Opportunity'}
         destructive
       />
     </div>
