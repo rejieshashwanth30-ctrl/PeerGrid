@@ -6,10 +6,7 @@ import { Pool } from 'pg';
 dotenv.config();
 
 const connectionString = process.env.DATABASE_URL;
-
-if (!connectionString) {
-  throw new Error('DATABASE_URL environment variable is required to connect to Neon PostgreSQL.');
-}
+export const isDatabaseConfigured = Boolean(connectionString);
 
 const fallbackResolver = new dns.Resolver();
 fallbackResolver.setServers(['8.8.8.8', '1.1.1.1']);
@@ -55,10 +52,12 @@ function createResilientSocket() {
 }
 
 export const pool = new Pool({
-  connectionString,
-  ssl: {
-    rejectUnauthorized: true,
-  },
+  connectionString: connectionString || 'postgresql://invalid:invalid@localhost:5432/invalid',
+  ssl: connectionString
+    ? {
+        rejectUnauthorized: true,
+      }
+    : undefined,
   stream: createResilientSocket as unknown as () => net.Socket,
   max: 10,
   idleTimeoutMillis: 30_000,
@@ -66,6 +65,9 @@ export const pool = new Pool({
 });
 
 export async function testDatabaseConnection(): Promise<{ ok: boolean; now: string }> {
+  if (!isDatabaseConfigured) {
+    throw new Error('DATABASE_URL is not configured.');
+  }
   const result = await pool.query<{ now: Date }>('SELECT NOW() AS now');
   return {
     ok: true,

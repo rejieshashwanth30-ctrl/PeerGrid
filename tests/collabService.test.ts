@@ -152,6 +152,7 @@ test('notifications cover all 6 semantic types and date helpers work', () => {
 });
 
 test('emailDomain enforces exact case-insensitive @skcet.ac.in restriction', () => {
+  assert.equal(isAllowedInstitutionEmail('25am052@skcet.ac.in'), true);
   assert.equal(isAllowedInstitutionEmail('student@skcet.ac.in'), true);
   assert.equal(isAllowedInstitutionEmail('STUDENT@SKCET.AC.IN'), true);
   assert.equal(isAllowedInstitutionEmail('  student@skcet.ac.in  '), true);

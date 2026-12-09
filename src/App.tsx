@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { IosInstallModal } from './components/domain/IosInstallModal';
 import { AppShell } from './components/layout/AppShell';
+import { ErrorState } from './components/ui/ErrorState';
 import { HomeSkeleton } from './components/ui/Skeleton';
 import { Toast } from './components/ui/Toast';
 import { AppProvider, useApp } from './context/AppContext';
@@ -21,7 +22,7 @@ import { SignupPage } from './pages/SignupPage';
 import { StudentProfilePage } from './pages/StudentProfilePage';
 
 function ProtectedShell() {
-  const { authChecking, isAuthenticated, currentUser } = useApp();
+  const { authChecking, isAuthenticated, currentUser, profileSyncStatus, retryProfileSync } = useApp();
 
   if (authChecking) {
     return (
@@ -35,6 +36,20 @@ function ProtectedShell() {
 
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
+  }
+
+  if (!currentUser && profileSyncStatus === 'PROFILE_SYNC_FAILED') {
+    return (
+      <div className="min-h-dvh bg-[var(--background)] flex items-center justify-center px-4">
+        <div className="max-w-md w-full">
+          <ErrorState
+            title="Profile setup incomplete"
+            description="Your account is authenticated, but we couldn't reach the database right now."
+            onRetry={() => retryProfileSync()}
+          />
+        </div>
+      </div>
+    );
   }
 
   if (currentUser && !currentUser.onboardingCompleted) {

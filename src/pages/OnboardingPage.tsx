@@ -41,7 +41,15 @@ function readDraft(userId: string): Partial<OnboardingDraft> | null {
 }
 
 export function OnboardingPage() {
-  const { currentUser, isAuthenticated, authChecking, institution, completeOnboarding } = useApp();
+  const {
+    currentUser,
+    isAuthenticated,
+    authChecking,
+    profileSyncStatus,
+    retryProfileSync,
+    institution,
+    completeOnboarding,
+  } = useApp();
   const navigate = useNavigate();
 
   const initialDraft = useMemo(
@@ -52,9 +60,13 @@ export function OnboardingPage() {
   const [step, setStep] = useState<1 | 2>(initialDraft?.step === 2 ? 2 : 1);
   const [name, setName] = useState(initialDraft?.name ?? currentUser?.name ?? '');
   const [department, setDepartment] = useState<string>(
-    initialDraft?.department ?? currentUser?.department ?? '',
+    initialDraft?.department ??
+      (profileSyncStatus === 'PROFILE_SYNC_FAILED' ? '' : currentUser?.department ?? ''),
   );
-  const [year, setYear] = useState<string>(initialDraft?.year ?? currentUser?.year ?? '');
+  const [year, setYear] = useState<string>(
+    initialDraft?.year ??
+      (profileSyncStatus === 'PROFILE_SYNC_FAILED' ? '' : currentUser?.year ?? ''),
+  );
   const [phone, setPhone] = useState(initialDraft?.phone ?? currentUser?.phone ?? '');
   const [showPhone, setShowPhone] = useState(initialDraft?.showPhone ?? false);
   const [skills, setSkills] = useState<string[]>(
@@ -218,6 +230,20 @@ export function OnboardingPage() {
             Tell us a little about yourself so you can discover relevant students and opportunities.
           </p>
         </div>
+
+        {profileSyncStatus === 'PROFILE_SYNC_FAILED' && (
+          <div
+            role="status"
+            className="surface-card border-[var(--warning-border)] bg-[var(--warning-bg)] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-[13px]"
+          >
+            <span className="text-[var(--warning)]">
+              Your account is signed in. Complete your profile below or retry syncing with the server.
+            </span>
+            <Button type="button" variant="secondary" size="sm" onClick={() => retryProfileSync()}>
+              Retry Sync
+            </Button>
+          </div>
+        )}
 
         {/* Simple progress bar */}
         <div className="h-1.5 w-full rounded-full bg-[var(--surface-secondary)] overflow-hidden">

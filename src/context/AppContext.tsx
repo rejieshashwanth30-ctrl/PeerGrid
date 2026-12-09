@@ -33,6 +33,12 @@ export interface ToastMessage {
   variant?: 'default' | 'success' | 'warning';
 }
 
+export type ProfileSyncStatus =
+  | 'IDLE'
+  | 'PROFILE_SYNC_PENDING'
+  | 'PROFILE_SYNC_SUCCESS'
+  | 'PROFILE_SYNC_FAILED';
+
 export interface OnboardingPayload {
   name: string;
   department: User['department'];
@@ -55,6 +61,7 @@ interface AppContextValue {
   currentUser: User | null;
   isAuthenticated: boolean;
   authChecking: boolean;
+  profileSyncStatus: ProfileSyncStatus;
   authRestrictionError: string | null;
   clearAuthRestrictionError: () => void;
   isLoadingData: boolean;
@@ -72,6 +79,7 @@ interface AppContextValue {
   showToast: (toast: Omit<ToastMessage, 'id'>) => void;
   dismissToast: (id: string) => void;
   refreshData: () => Promise<User | null>;
+  retryProfileSync: () => Promise<boolean>;
   signInWithSupabase: (email: string, password: string) => Promise<AuthActionResult>;
   signUpWithSupabase: (
     fullName: string,
@@ -114,6 +122,36 @@ function readPushBannerDismissed(): boolean {
   }
 }
 
+function buildPendingSyncShell(
+  supabaseUser: { id: string; email?: string; user_metadata?: Record<string, unknown> },
+  institutionId: string,
+  fallbackName?: string,
+): User {
+  return {
+    id: supabaseUser.id,
+    institutionId,
+    name:
+      fallbackName?.trim() ||
+      (supabaseUser.user_metadata?.full_name as string | undefined) ||
+      '',
+    email: normalizeEmail(supabaseUser.email || ''),
+    department: 'CSE',
+    year: '1st',
+    skills: [],
+    interestedIn: [],
+    availability: 'Available',
+    contactPreferences: { showEmail: true, showPhone: false },
+    notificationPreferences: {
+      newOpportunities: true,
+      matchingOpportunities: true,
+      contactRequests: true,
+      opportunityUpdates: true,
+    },
+    createdAt: new Date().toISOString(),
+    onboardingCompleted: false,
+  };
+}
+
 export function AppProvider({ children }: { children: React.ReactNode }) {
   const [institution, setInstitution] = useState<InstitutionConfig>(() =>
     collabService.getInstitutionConfig(),
@@ -121,6 +159,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
+  const [profileSyncStatus, setProfileSyncStatus] = useState<ProfileSyncStatus>('IDLE');
   const [authRestrictionError, setAuthRestrictionError] = useState<string | null>(null);
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [dataError, setDataError] = useState<string | null>(null);
@@ -161,6 +200,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const clearSessionState = useCallback(() => {
     setIsAuthenticated(false);
     setCurrentUser(null);
+    setProfileSyncStatus('IDLE');
     setStudents([]);
     setOpportunities([]);
     setNotifications([]);
@@ -183,6 +223,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const refreshData = useCallback(async (): Promise<User | null> => {
     setIsLoadingData(true);
     setDataError(null);
+    setProfileSyncStatus('PROFILE_SYNC_PENDING');
     try {
       const data = await apiClient.bootstrap();
       setInstitution(data.institution);
@@ -193,6 +234,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       setNotifications(data.notifications);
       setSavedOpportunityIds(data.savedOpportunityIds);
       setAuthRestrictionError(null);
+      setProfileSyncStatus('PROFILE_SYNC_SUCCESS');
       return data.currentUser;
     } catch (err) {
       const msg = (err as Error).message || '';
@@ -202,12 +244,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
         return null;
       }
+      setProfileSyncStatus('PROFILE_SYNC_FAILED');
       setDataError("We couldn't load this right now. Please try again.");
       return null;
     } finally {
       setIsLoadingData(false);
     }
   }, [rejectNonInstitutionSession]);
+
+  const retryProfileSync = useCallback(async (): Promise<boolean> => {
+    const user = await refreshData();
+    return Boolean(user);
+  }, [refreshData]);
 
   useEffect(() => {
     let active = true;
@@ -219,13 +267,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       })
       .catch(() => {});
 
-    async function validateAndLoadSession(email: string) {
+    async function validateAndLoadSession(sessionUser: {
+      id: string;
+      email?: string;
+      user_metadata?: Record<string, unknown>;
+    }) {
+      const email = sessionUser.email || '';
       if (!isAllowedInstitutionEmail(email)) {
         await rejectNonInstitutionSession('Please sign in with your SKCET student email.');
         return;
       }
       setIsAuthenticated(true);
-      await refreshData();
+      const synced = await refreshData();
+      if (!synced && active) {
+        // Keep authenticated Supabase session intact even if Neon API sync failed transiently
+        setCurrentUser((prev) => prev ?? buildPendingSyncShell(sessionUser, institution.id));
+      }
     }
 
     async function initSession() {
@@ -245,7 +302,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!active) return;
 
         if (session?.user?.email && session.access_token) {
-          await validateAndLoadSession(session.user.email);
+          await validateAndLoadSession(session.user);
           if (active) setAuthChecking(false);
         } else {
           clearSessionState();
@@ -283,7 +340,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       ) {
         if (manualAuthInFlightRef.current) return;
         setAuthChecking(false);
-        validateAndLoadSession(session.user.email);
+        validateAndLoadSession(session.user);
       }
     });
 
@@ -291,7 +348,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       active = false;
       subscription.unsubscribe();
     };
-  }, [clearSessionState, refreshData, rejectNonInstitutionSession]);
+  }, [clearSessionState, institution.id, refreshData, rejectNonInstitutionSession]);
 
   const signInWithSupabase = useCallback(
     async (email: string, password: string): Promise<AuthActionResult> => {
@@ -304,7 +361,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (!supabase) {
-        return { ok: false, error: 'Authentication service is unavailable.' };
+        return {
+          ok: false,
+          error: 'Authentication is temporarily unavailable. Please try again later.',
+        };
       }
 
       setAuthRestrictionError(null);
@@ -327,9 +387,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           };
         }
 
+        setIsAuthenticated(true);
         const loadedUser = await refreshData();
         if (!loadedUser) {
-          return { ok: false, error: "We couldn't load your profile right now. Please try again." };
+          // Auth succeeded, Neon profile sync failed transiently — keep session and enter recoverable state
+          setCurrentUser(buildPendingSyncShell(data.user, institution.id));
+          return {
+            ok: true,
+            onboardingCompleted: false,
+          };
         }
 
         showToast({
@@ -347,7 +413,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         manualAuthInFlightRef.current = false;
       }
     },
-    [institution.emailDomain, refreshData, rejectNonInstitutionSession, showToast],
+    [institution.emailDomain, institution.id, refreshData, rejectNonInstitutionSession, showToast],
   );
 
   const signUpWithSupabase = useCallback(
@@ -361,7 +427,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       if (!supabase) {
-        return { ok: false, error: 'Authentication service is unavailable.' };
+        return {
+          ok: false,
+          error: 'Authentication is temporarily unavailable. Please try again later.',
+        };
       }
 
       setAuthRestrictionError(null);
@@ -386,7 +455,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (!data.user?.email || !data.session?.access_token) {
           return {
             ok: false,
-            error: "We couldn't complete your sign-up. Please try again.",
+            error:
+              "We couldn't complete your sign-up because an active session was not returned. Please check Supabase email confirmation settings.",
           };
         }
 
@@ -400,27 +470,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           };
         }
 
-        const synced = await apiClient.syncSupabaseUser({ name: cleanName });
-        setCurrentUser(synced.user);
+        // AUTH_SUCCESS achieved; now attempt Neon profile sync without masking auth success
         setIsAuthenticated(true);
-        await refreshData();
+        setProfileSyncStatus('PROFILE_SYNC_PENDING');
 
-        return {
-          ok: true,
-          onboardingCompleted: synced.profileComplete,
-        };
+        try {
+          const synced = await apiClient.syncSupabaseUser({ name: cleanName });
+          setCurrentUser(synced.user);
+          await refreshData();
+          return {
+            ok: true,
+            onboardingCompleted: synced.profileComplete,
+          };
+        } catch {
+          setProfileSyncStatus('PROFILE_SYNC_FAILED');
+          setCurrentUser(buildPendingSyncShell(data.user, institution.id, cleanName));
+          return {
+            ok: true,
+            onboardingCompleted: false,
+          };
+        }
       } catch (err) {
         return { ok: false, error: mapAuthError((err as Error).message) };
       } finally {
         manualAuthInFlightRef.current = false;
       }
     },
-    [institution.emailDomain, refreshData, rejectNonInstitutionSession],
+    [institution.emailDomain, institution.id, refreshData, rejectNonInstitutionSession],
   );
 
   const signInWithGoogle = useCallback(async (): Promise<AuthActionResult> => {
     if (!supabase) {
-      return { ok: false, error: 'Authentication service is unavailable.' };
+      return {
+        ok: false,
+        error: 'Authentication is temporarily unavailable. Please try again later.',
+      };
     }
 
     setAuthRestrictionError(null);
@@ -458,10 +542,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const completeOnboarding = useCallback(
     async (payload: OnboardingPayload): Promise<boolean> => {
+      setProfileSyncStatus('PROFILE_SYNC_PENDING');
       try {
         const { user } = await apiClient.completeOnboarding(payload);
         setCurrentUser(user);
         setIsAuthenticated(true);
+        setProfileSyncStatus('PROFILE_SYNC_SUCCESS');
         await refreshData();
         showToast({
           title: 'Profile completed',
@@ -470,6 +556,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         });
         return true;
       } catch (err) {
+        setProfileSyncStatus('PROFILE_SYNC_FAILED');
         showToast({
           title: 'Could not save profile',
           description: mapAuthError((err as Error).message),
@@ -739,6 +826,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     currentUser,
     isAuthenticated,
     authChecking,
+    profileSyncStatus,
     authRestrictionError,
     clearAuthRestrictionError,
     isLoadingData,
@@ -756,6 +844,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     showToast,
     dismissToast,
     refreshData,
+    retryProfileSync,
     signInWithSupabase,
     signUpWithSupabase,
     signInWithGoogle,
