@@ -5,7 +5,7 @@ export function mapAuthError(rawMessage?: string): string {
     return "We couldn't complete that request right now. Please try again.";
   }
   if (msg.includes('skcet_email_required')) {
-    return 'PeerGrid is currently available only to SKCET students. Please use your @skcet.ac.in email address.';
+    return 'LetJoin is currently available only to SKCET students. Please use your @skcet.ac.in email address.';
   }
   if (
     msg.includes('already registered') ||

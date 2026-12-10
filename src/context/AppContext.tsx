@@ -263,7 +263,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         if (err instanceof ApiError && (err.code === 'SKCET_EMAIL_REQUIRED' || err.status === 403)) {
           await rejectNonInstitutionSession(
-            'PeerGrid is currently available only to SKCET students. Please use your @skcet.ac.in email address.',
+            'LetJoin is currently available only to SKCET students. Please use your @skcet.ac.in email address.',
           );
           return null;
         }
@@ -401,7 +401,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (!isAllowedInstitutionEmail(normalized, institution.emailDomain)) {
         return {
           ok: false,
-          error: 'PeerGrid is currently available only to SKCET students.',
+          error: 'LetJoin is currently available only to SKCET students.',
         };
       }
 
@@ -425,10 +425,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (!isAllowedInstitutionEmail(data.user.email, institution.emailDomain)) {
-          await rejectNonInstitutionSession('PeerGrid is currently available only to SKCET students.');
+          await rejectNonInstitutionSession('LetJoin is currently available only to SKCET students.');
           return {
             ok: false,
-            error: 'PeerGrid is currently available only to SKCET students.',
+            error: 'LetJoin is currently available only to SKCET students.',
           };
         }
 
@@ -445,7 +445,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
         showToast({
           title: 'Signed in',
-          description: 'Welcome back to PeerGrid.',
+          description: 'Welcome back to LetJoin.',
           variant: 'success',
         });
         return {

@@ -262,7 +262,7 @@ export function MyPostsPage() {
           }
         }}
         title="Delete post permanently?"
-        message="This permanently removes your post from PeerGrid and cannot be undone."
+        message="This permanently removes your post from LetJoin and cannot be undone."
         confirmLabel={acting ? 'Deleting...' : 'Delete Post'}
         destructive
       />

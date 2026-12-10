@@ -256,9 +256,9 @@ export function OnboardingPage() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="h-8 w-8 rounded-lg bg-[var(--accent)] text-white flex items-center justify-center font-bold text-[15px]">
-              P
+              L
             </div>
-            <span className="text-[16px] font-semibold text-[var(--text-primary)]">PeerGrid</span>
+            <span className="text-[16px] font-semibold text-[var(--text-primary)]">LetJoin</span>
             <span className="inline-flex items-center rounded-md bg-[var(--surface-secondary)] border border-[var(--border)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
               {institution.code}
             </span>

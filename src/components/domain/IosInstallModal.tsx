@@ -10,8 +10,8 @@ export function IosInstallModal() {
     <Modal
       open={iosGuideOpen}
       onClose={closeIosGuide}
-      title="Install PeerGrid on your iPhone"
-      description="Add PeerGrid to your Home Screen for quick standalone access."
+      title="Install LetJoin on your iPhone"
+      description="Add LetJoin to your Home Screen for quick standalone access."
       maxWidthClass="max-w-sm"
       footer={
         <Button variant="primary" size="sm" onClick={closeIosGuide}>

@@ -1,6 +1,6 @@
 {
-  "name": "PeerGrid",
-  "short_name": "PeerGrid",
+  "name": "LetJoin",
+  "short_name": "LetJoin",
   "description": "Discover students across departments for projects, research, hackathons and collaborations.",
   "start_url": "/",
   "scope": "/",

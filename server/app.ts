@@ -772,7 +772,7 @@ app.get('/api/students/:id/connect', contactRateLimit, async (req, res) => {
       target.show_phone && target.whatsapp_available
         ? buildWhatsAppHref(
             target.phone,
-            `Hi ${target.name.split(' ')[0]}, I found your profile on PeerGrid (SKCET) and would like to connect for a collaboration.`,
+            `Hi ${target.name.split(' ')[0]}, I found your profile on LetJoin (SKCET) and would like to connect for a collaboration.`,
           )
         : null;
 

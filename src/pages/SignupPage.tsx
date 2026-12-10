@@ -106,10 +106,10 @@ export function SignupPage() {
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
                 <div className="h-9 w-9 rounded-lg bg-[var(--accent)] text-white flex items-center justify-center font-bold text-[16px]">
-                  P
+                  L
                 </div>
                 <span className="text-[17px] font-semibold text-[var(--text-primary)]">
-                  PeerGrid
+                  LetJoin
                 </span>
                 <span className="inline-flex items-center rounded-md bg-[var(--surface-secondary)] border border-[var(--border)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
                   {institution.code}
@@ -139,7 +139,7 @@ export function SignupPage() {
                 Create your account
               </h1>
               <p className="text-[14px] text-[var(--text-secondary)] leading-relaxed">
-                Join PeerGrid and find students to build with.
+                Join LetJoin and find students to build with.
               </p>
             </div>
           </div>

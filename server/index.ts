@@ -8,12 +8,12 @@ async function startServer() {
   await ensureSchemaOnce();
   app.listen(PORT, () => {
     console.log(
-      `PeerGrid API listening on http://localhost:${PORT} (Neon PostgreSQL connected, auto-seed disabled)`,
+      `LetJoin API listening on http://localhost:${PORT} (Neon PostgreSQL connected, auto-seed disabled)`,
     );
   });
 }
 
 startServer().catch((err) => {
-  console.error('Failed to start PeerGrid API server:', err);
+  console.error('Failed to start LetJoin API server:', err);
   process.exit(1);
 });

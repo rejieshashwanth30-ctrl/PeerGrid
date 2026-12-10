@@ -35,8 +35,8 @@ export function ConnectSheet({ open, onClose, target, opportunity }: ConnectShee
     if (!open || !target) return;
     setMessage(
       opportunity
-        ? `Hi ${target.name.split(' ')[0]}, I saw "${opportunity.title}" on PeerGrid and would like to connect.`
-        : `Hi ${target.name.split(' ')[0]}, I'd love to connect for a collaboration on PeerGrid.`,
+        ? `Hi ${target.name.split(' ')[0]}, I saw "${opportunity.title}" on LetJoin and would like to connect.`
+        : `Hi ${target.name.split(' ')[0]}, I'd love to connect for a collaboration on LetJoin.`,
     );
     setShowNoteForm(false);
 
@@ -160,7 +160,7 @@ export function ConnectSheet({ open, onClose, target, opportunity }: ConnectShee
             {!hasDirectMethod && (
               <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3 flex items-center gap-2.5 text-[13.5px] text-[var(--text-muted)]">
                 <Lock className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Direct phone/WhatsApp unavailable. Send a PeerGrid connection request below.</span>
+                <span>Direct phone/WhatsApp unavailable. Send a LetJoin connection request below.</span>
               </div>
             )}
           </div>

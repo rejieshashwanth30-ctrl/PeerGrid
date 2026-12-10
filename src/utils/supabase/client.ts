@@ -20,7 +20,7 @@ export function createClient(): SupabaseClient | null {
   if (!supabaseUrl || !supabaseKey) {
     if (typeof console !== 'undefined') {
       console.error(
-        `[PeerGrid Auth] Supabase client not initialized (${supabaseConfigDiagnostic}). Configure these variables in your deployment environment.`,
+        `[LetJoin Auth] Supabase client not initialized (${supabaseConfigDiagnostic}). Configure these variables in your deployment environment.`,
       );
     }
     return null;

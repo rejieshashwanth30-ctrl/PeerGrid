@@ -22,7 +22,7 @@ export function HelpPage() {
     setMessage('');
     showToast({
       title: 'Feedback submitted',
-      description: 'Thank you for helping improve PeerGrid.',
+      description: 'Thank you for helping improve LetJoin.',
       variant: 'success',
     });
   };

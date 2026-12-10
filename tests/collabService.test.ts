@@ -289,8 +289,8 @@ test('phone normalization builds valid tel and WhatsApp deep links', () => {
 
   assert.equal(buildTelHref('98765 43210'), 'tel:+919876543210');
   assert.equal(
-    buildWhatsAppHref('+91 98765 43210', 'Hi from PeerGrid'),
-    'https://wa.me/919876543210?text=Hi%20from%20PeerGrid',
+    buildWhatsAppHref('+91 98765 43210', 'Hi from LetJoin'),
+    'https://wa.me/919876543210?text=Hi%20from%20LetJoin',
   );
   assert.equal(buildWhatsAppHref('invalid'), null);
 });

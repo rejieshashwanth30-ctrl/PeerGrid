@@ -39,7 +39,7 @@ export function LoginPage() {
       return;
     }
     if (!isAllowedInstitutionEmail(normalized, institution.emailDomain)) {
-      setError('PeerGrid is currently available only to SKCET students.');
+      setError('LetJoin is currently available only to SKCET students.');
       return;
     }
     if (!password) {
@@ -81,10 +81,10 @@ export function LoginPage() {
             <div className="flex items-center justify-between gap-2.5">
               <div className="flex items-center gap-2.5">
                 <div className="h-9 w-9 rounded-lg bg-[var(--accent)] text-white flex items-center justify-center font-bold text-[16px]">
-                  P
+                  L
                 </div>
                 <span className="text-[17px] font-semibold text-[var(--text-primary)]">
-                  PeerGrid
+                  LetJoin
                 </span>
                 <span className="inline-flex items-center rounded-md bg-[var(--surface-secondary)] border border-[var(--border)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
                   {institution.code}

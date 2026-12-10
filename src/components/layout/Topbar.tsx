@@ -54,10 +54,10 @@ export function Topbar() {
       <div className="flex items-center gap-2.5 min-w-0 shrink-0">
         <Link to="/" className="flex items-center gap-2.5 group">
           <div className="h-8 w-8 rounded-lg bg-[var(--accent)] text-white flex items-center justify-center font-bold text-[15px] tracking-tight shrink-0">
-            P
+            L
           </div>
           <span className="text-[16px] font-semibold text-[var(--text-primary)] tracking-tight">
-            PeerGrid
+            LetJoin
           </span>
         </Link>
         <span className="inline-flex items-center rounded-md bg-[var(--surface-secondary)] border border-[var(--border)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
@@ -91,7 +91,7 @@ export function Topbar() {
           <button
             type="button"
             onClick={() => promptInstall()}
-            aria-label="Install PeerGrid"
+            aria-label="Install LetJoin"
             className="hidden md:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] text-[12.5px] font-medium text-[var(--text-secondary)] hover:bg-[var(--surface-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
           >
             <Download className="h-3.5 w-3.5" aria-hidden="true" />

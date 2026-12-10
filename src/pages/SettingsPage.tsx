@@ -239,7 +239,7 @@ export function SettingsPage() {
         <div>
           <h2 className="section-title">Appearance</h2>
           <p className="mt-1 text-[13.5px] text-[var(--text-secondary)]">
-            Choose how PeerGrid looks.
+            Choose how LetJoin looks.
           </p>
         </div>
 
@@ -286,9 +286,9 @@ export function SettingsPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h2 className="section-title">App Installation</h2>
-            <p className="text-[14px] font-medium text-[var(--text-primary)]">Install PeerGrid</p>
+            <p className="text-[14px] font-medium text-[var(--text-primary)]">Install LetJoin</p>
             <p className="text-[13.5px] text-[var(--text-secondary)]">
-              Install PeerGrid on your device for a faster, app-like experience.
+              Install LetJoin on your device for a faster, app-like experience.
             </p>
           </div>
 
@@ -296,7 +296,7 @@ export function SettingsPage() {
             {isInstalled ? (
               <span className="inline-flex items-center gap-2 rounded-lg border border-[var(--success-border)] bg-[var(--success-bg)] px-3 py-2 text-[13px] font-medium text-[var(--success)]">
                 <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                PeerGrid is already installed
+                LetJoin is already installed
               </span>
             ) : canInstallNatively ? (
               <Button
@@ -325,7 +325,7 @@ export function SettingsPage() {
         {!isInstalled && isIos && (
           <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] px-4 py-3 text-[13.5px] text-[var(--text-secondary)]">
             <p className="font-medium text-[var(--text-primary)]">
-              Install PeerGrid on your iPhone
+              Install LetJoin on your iPhone
             </p>
             <p className="mt-0.5">Tap Share → Add to Home Screen</p>
           </div>
@@ -355,7 +355,7 @@ export function SettingsPage() {
             <Input
               label="Email"
               value={currentUser.email}
-              hint="Your SKCET email is linked to your PeerGrid account."
+              hint="Your SKCET email is linked to your LetJoin account."
               disabled
             />
           </div>

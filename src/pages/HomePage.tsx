@@ -367,14 +367,14 @@ export function HomePage() {
         </section>
       </RevealSection>
 
-      {/* 5. How PeerGrid Works */}
+      {/* 5. How LetJoin Works */}
       <RevealSection>
         <section
           aria-labelledby="how-it-works-heading"
           className="pt-4 border-t border-[var(--border)] space-y-3.5"
         >
           <h2 id="how-it-works-heading" className="section-title">
-            How PeerGrid works
+            How LetJoin works
           </h2>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
@@ -395,14 +395,14 @@ export function HomePage() {
         </section>
       </RevealSection>
 
-      {/* 6. Why we built PeerGrid */}
+      {/* 6. Why we built LetJoin */}
       <RevealSection>
         <section
           aria-labelledby="why-built-heading"
           className="surface-card p-5 sm:p-6 space-y-2.5 bg-[var(--surface-subtle)]"
         >
           <h2 id="why-built-heading" className="section-title">
-            Why we built PeerGrid
+            Why we built LetJoin
           </h2>
           <div className="space-y-2 text-[14px] text-[var(--text-secondary)] leading-relaxed max-w-3xl">
             <p>
@@ -410,7 +410,7 @@ export function HomePage() {
               groups or knowing someone from another department.
             </p>
             <p>
-              PeerGrid makes it easier for students to discover people who are available and
+              LetJoin makes it easier for students to discover people who are available and
               interested in working together — whether it&apos;s for a hackathon, research, project
               or collaboration.
             </p>
@@ -460,7 +460,7 @@ export function HomePage() {
           </h2>
           <div className="space-y-2 text-[14px] text-[var(--text-secondary)] leading-relaxed max-w-3xl">
             <p>
-              PeerGrid is a student collaboration platform created to make it easier for college
+              LetJoin is a student collaboration platform created to make it easier for college
               students to find the right people for projects, research, hackathons and
               collaborations.
             </p>

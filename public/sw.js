@@ -102,7 +102,7 @@ self.addEventListener('message', (event) => {
 });
 
 self.addEventListener('push', (event) => {
-  let payload = { title: 'PeerGrid', body: 'New collaboration update', url: '/notifications' };
+  let payload = { title: 'LetJoin', body: 'New collaboration update', url: '/notifications' };
   try {
     if (event.data) {
       const parsed = event.data.json();
