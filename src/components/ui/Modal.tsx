@@ -49,28 +49,33 @@ export function Modal({
       }}
     >
       <div
-        className={`w-full ${maxWidthClass} bg-[var(--surface)] rounded-t-2xl sm:rounded-xl border border-[var(--border)] shadow-xl overflow-hidden animate-view-in`}
+        className={`w-full ${maxWidthClass} bg-[var(--surface)] rounded-t-2xl sm:rounded-xl border border-[var(--border)] shadow-xl overflow-hidden pb-safe animate-view-in`}
       >
-        <div className="flex items-start justify-between gap-4 px-5 py-4 border-b border-[var(--border)]">
-          <div>
-            <h2 id="modal-title" className="text-[17px] font-semibold text-[var(--text-primary)]">
+        {/* Mobile bottom-sheet handle bar */}
+        <div className="sm:hidden flex justify-center pt-2.5 pb-1" aria-hidden="true">
+          <div className="h-1 w-10 rounded-full bg-[var(--border-strong)]" />
+        </div>
+
+        <div className="flex items-start justify-between gap-4 px-5 py-3.5 sm:py-4 border-b border-[var(--border)]">
+          <div className="min-w-0">
+            <h2 id="modal-title" className="text-[17px] font-semibold text-[var(--text-primary)] truncate">
               {title}
             </h2>
             {description && (
-              <p className="mt-1 text-[13.5px] text-[var(--text-muted)]">{description}</p>
+              <p className="mt-0.5 text-[13.5px] text-[var(--text-muted)]">{description}</p>
             )}
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-secondary)] transition-colors cursor-pointer"
+            className="p-2 -mr-1 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-secondary)] transition-colors cursor-pointer shrink-0"
           >
             <X className="h-4.5 w-4.5" />
           </button>
         </div>
 
-        <div className="px-5 py-4 max-h-[75dvh] overflow-y-auto">{children}</div>
+        <div className="px-5 py-4 max-h-[78dvh] overflow-y-auto">{children}</div>
 
         {footer && (
           <div className="px-5 py-3.5 bg-[var(--surface-subtle)] border-t border-[var(--border)] flex items-center justify-end gap-2.5">

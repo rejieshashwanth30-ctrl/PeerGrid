@@ -75,6 +75,7 @@ export const TEST_OPPORTUNITIES: Opportunity[] = [
   {
     id: 'test_opp_1',
     institutionId: 'inst_skcet',
+    postKind: 'INVITE',
     title: 'AI + IoT Prototype',
     type: 'Research',
     lookingFor: 'Collaborator',
@@ -103,6 +104,7 @@ export const TEST_OPPORTUNITIES: Opportunity[] = [
   {
     id: 'test_opp_2',
     institutionId: 'inst_skcet',
+    postKind: 'INVITE',
     title: 'Hackathon Frontend',
     type: 'Hackathon',
     lookingFor: 'Team Member',
@@ -132,6 +134,7 @@ export const TEST_OPPORTUNITIES: Opportunity[] = [
   {
     id: 'test_opp_closed',
     institutionId: 'inst_skcet',
+    postKind: 'INVITE',
     title: 'Closed Project',
     type: 'Project',
     lookingFor: 'Collaborator',

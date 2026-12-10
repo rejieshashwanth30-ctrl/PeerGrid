@@ -3,6 +3,7 @@ import type {
   DepartmentCode,
   InstitutionConfig,
   InterestCategory,
+  LookingForKind,
   OpportunityAvailability,
   OpportunityType,
   YearOfStudy,
@@ -37,8 +38,25 @@ export const DEFAULT_INSTITUTION: InstitutionConfig = {
     'Cybersecurity',
     'MATLAB',
   ],
-  interestCategories: ['Hackathons', 'Research', 'Projects', 'Startups', 'Collaborations'],
-  opportunityTypes: ['Hackathon', 'Research', 'Project', 'Startup', 'Collaboration', 'Other'],
+  interestCategories: [
+    'Hackathons',
+    'Research',
+    'Projects',
+    'Competitions',
+    'Startups',
+    'Open Source',
+    'Collaborations',
+    'Other',
+  ],
+  opportunityTypes: [
+    'Hackathon',
+    'Research',
+    'Project',
+    'Startup',
+    'Competition',
+    'Collaboration',
+    'Other',
+  ],
 };
 
 export const AVAILABILITY_OPTIONS: AvailabilityStatus[] = [
@@ -46,6 +64,8 @@ export const AVAILABILITY_OPTIONS: AvailabilityStatus[] = [
   'Limited',
   'Not Available',
 ];
+
+export const LOOKING_FOR_OPTIONS: LookingForKind[] = ['Collaborator', 'Team Member', 'Both'];
 
 export const OPPORTUNITY_AVAILABILITY_OPTIONS: OpportunityAvailability[] = [
   'Immediately',

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Compass,
@@ -8,11 +8,13 @@ import {
   Handshake,
   Plus,
   Search,
+  Sparkles,
   Trophy,
   UserPlus,
   Users,
 } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { CreatePostSheet } from '../components/domain/CreatePostSheet';
 import { OpportunityCard } from '../components/domain/OpportunityCard';
 import { WebPushPrompt } from '../components/domain/WebPushPrompt';
 import { Button } from '../components/ui/Button';
@@ -27,18 +29,18 @@ import { getGreeting } from '../utils/date';
 const HOW_IT_WORKS_STEPS = [
   {
     step: '01',
-    title: 'Tell us what you need',
-    description: "Choose whether you're looking for a collaborator or team member.",
+    title: 'Post an Invite or Interest',
+    description: 'Share who you need for a team, or let Invite creators know what you want to join.',
   },
   {
     step: '02',
-    title: 'Discover the right students',
-    description: 'Browse students and opportunities across departments and years.',
+    title: 'Discover across departments',
+    description: 'Browse students, Invites, and Interested peers across all SKCET departments.',
   },
   {
     step: '03',
-    title: 'Connect and collaborate',
-    description: 'Contact the student directly and start working together.',
+    title: 'Connect directly',
+    description: 'Review skills and hackathon experience, then tap Connect via Call, WhatsApp, or note.',
   },
 ];
 
@@ -75,6 +77,7 @@ export function HomePage() {
     refreshData,
   } = useApp();
   const navigate = useNavigate();
+  const [postSheetOpen, setPostSheetOpen] = useState(false);
 
   const firstName = useMemo(() => {
     if (!currentUser?.name) return 'there';
@@ -95,10 +98,14 @@ export function HomePage() {
     [opportunities, dismissedOpportunityIds],
   );
 
-  const recentOpportunities = useMemo(() => {
-    return collabService
-      .filterOpportunities(activeOpportunities, { sort: 'newest' }, currentUser)
-      .slice(0, 4);
+  const recentInvites = useMemo(() => {
+    const invites = activeOpportunities.filter((o) => o.postKind !== 'INTERESTED');
+    return collabService.filterOpportunities(invites, { sort: 'newest' }, currentUser).slice(0, 4);
+  }, [activeOpportunities, currentUser]);
+
+  const recentInterested = useMemo(() => {
+    const interested = activeOpportunities.filter((o) => o.postKind === 'INTERESTED');
+    return collabService.filterOpportunities(interested, { sort: 'newest' }, currentUser).slice(0, 4);
   }, [activeOpportunities, currentUser]);
 
   if (isLoadingData && opportunities.length === 0 && !currentUser) {
@@ -115,14 +122,17 @@ export function HomePage() {
           </h1>
         </div>
 
-        <Link to="/opportunities/new" className="shrink-0">
-          <Button variant="primary" size="md" leftIcon={<Plus className="h-4 w-4" />}>
-            Post an Opportunity
-          </Button>
-        </Link>
+        <Button
+          variant="primary"
+          size="md"
+          onClick={() => setPostSheetOpen(true)}
+          leftIcon={<Plus className="h-4 w-4" />}
+          className="shrink-0 w-full sm:w-auto"
+        >
+          Create Invite / Interest
+        </Button>
       </header>
 
-      {/* Web Push Prompt (subtle, non-intrusive) */}
       <WebPushPrompt />
 
       {/* 1. Starting Selection: What are you looking for? */}
@@ -139,7 +149,7 @@ export function HomePage() {
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
             <Link
-              to="/opportunities?sort=relevant"
+              to="/opportunities?kind=INVITE&sort=relevant"
               className="surface-card-interactive p-4 sm:p-5 flex flex-col justify-between gap-3 border-[var(--accent-border)]"
             >
               <div className="space-y-2">
@@ -153,14 +163,13 @@ export function HomePage() {
                   <ArrowRight className="h-4 w-4 text-[var(--accent)] shrink-0" aria-hidden="true" />
                 </div>
                 <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
-                  Find students from other departments or years for a project, research or technical
-                  collaboration.
+                  Explore Invites across departments for projects, research or hackathons.
                 </p>
               </div>
             </Link>
 
             <Link
-              to="/opportunities"
+              to="/discover?tab=interested"
               className="surface-card-interactive p-4 sm:p-5 flex flex-col justify-between gap-3"
             >
               <div className="space-y-2">
@@ -177,7 +186,7 @@ export function HomePage() {
                   />
                 </div>
                 <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
-                  Find students who are looking to join a hackathon, project or team.
+                  Find Interested students who are actively looking to join a team.
                 </p>
               </div>
             </Link>
@@ -200,7 +209,7 @@ export function HomePage() {
                   />
                 </div>
                 <p className="text-[13px] text-[var(--text-secondary)] leading-relaxed">
-                  Browse students by department, year, skill and availability.
+                  Browse SKCET students by skills, hackathon experience, and availability.
                 </p>
               </div>
             </Link>
@@ -208,45 +217,82 @@ export function HomePage() {
         </section>
       </RevealSection>
 
-      {/* 2. New Opportunities */}
-      <RevealSection delayMs={50}>
-        <section aria-labelledby="new-opps-heading" className="space-y-3.5">
+      {/* 2. New Invites */}
+      <RevealSection delayMs={40}>
+        <section aria-labelledby="new-invites-heading" className="space-y-3.5">
           <div className="flex items-center justify-between gap-2">
             <h2
-              id="new-opps-heading"
+              id="new-invites-heading"
               className="text-[12.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
             >
-              New Opportunities
+              New Invites
             </h2>
             <Link
-              to="/opportunities"
+              to="/opportunities?kind=INVITE"
               className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent)] hover:underline shrink-0"
             >
-              Browse all
+              Browse invites
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           </div>
 
           {dataError && opportunities.length === 0 ? (
             <ErrorState onRetry={refreshData} />
-          ) : recentOpportunities.length > 0 ? (
+          ) : recentInvites.length > 0 ? (
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {recentOpportunities.map((opp) => (
+              {recentInvites.map((opp) => (
                 <OpportunityCard key={opp.id} opportunity={opp} compact />
               ))}
             </div>
           ) : (
             <EmptyState
-              title="Nothing here yet."
-              description="New collaboration opportunities will appear here when students post them."
-              actionLabel="Discover Students"
-              onAction={() => navigate('/discover')}
+              title="No invites yet."
+              description="Invites from students looking for teammates will appear here."
+              actionLabel="Post an Invite"
+              onAction={() => navigate('/opportunities/new?kind=INVITE')}
             />
           )}
         </section>
       </RevealSection>
 
-      {/* 3. Quick Actions */}
+      {/* 3. Interested Students */}
+      <RevealSection delayMs={60}>
+        <section aria-labelledby="interested-posts-heading" className="space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2
+              id="interested-posts-heading"
+              className="text-[12.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+            >
+              Interested Students
+            </h2>
+            <Link
+              to="/opportunities?kind=INTERESTED"
+              className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent)] hover:underline shrink-0"
+            >
+              View all
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+
+          {recentInterested.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {recentInterested.map((opp) => (
+                <OpportunityCard key={opp.id} opportunity={opp} compact />
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={<Sparkles className="h-5 w-5" />}
+              title="No interested posts yet."
+              description="Let Invite creators know what opportunities you want to join."
+              actionLabel="Post Interest"
+              onAction={() => navigate('/opportunities/new?kind=INTERESTED')}
+            />
+          )}
+        </section>
+      </RevealSection>
+
+      {/* 4. Quick Actions */}
       <RevealSection delayMs={70}>
         <section aria-labelledby="quick-actions-heading" className="space-y-3.5">
           <h2
@@ -270,16 +316,17 @@ export function HomePage() {
                     Find a Student
                   </div>
                   <div className="text-[12.5px] text-[var(--text-muted)] truncate">
-                    Filter by skill &amp; dept
+                    Filter by skill &amp; hackathons
                   </div>
                 </div>
               </div>
               <ArrowRight className="h-4 w-4 text-[var(--text-muted)] shrink-0" aria-hidden="true" />
             </Link>
 
-            <Link
-              to="/opportunities/new"
-              className="surface-card-interactive p-4 flex items-center justify-between gap-3"
+            <button
+              type="button"
+              onClick={() => setPostSheetOpen(true)}
+              className="surface-card-interactive p-4 flex items-center justify-between gap-3 text-left cursor-pointer"
             >
               <div className="flex items-center gap-3 min-w-0">
                 <div className="h-9 w-9 rounded-lg bg-[var(--accent-subtle)] text-[var(--accent)] flex items-center justify-center shrink-0">
@@ -287,15 +334,15 @@ export function HomePage() {
                 </div>
                 <div className="min-w-0">
                   <div className="text-[14px] font-semibold text-[var(--text-primary)]">
-                    Post an Opportunity
+                    Create a Post
                   </div>
                   <div className="text-[12.5px] text-[var(--text-muted)] truncate">
-                    Recruit team members
+                    Invite or I&apos;m Interested
                   </div>
                 </div>
               </div>
               <ArrowRight className="h-4 w-4 text-[var(--text-muted)] shrink-0" aria-hidden="true" />
-            </Link>
+            </button>
 
             <Link
               to="/my-posts"
@@ -320,7 +367,7 @@ export function HomePage() {
         </section>
       </RevealSection>
 
-      {/* 4. How PeerGrid Works */}
+      {/* 5. How PeerGrid Works */}
       <RevealSection>
         <section
           aria-labelledby="how-it-works-heading"
@@ -348,7 +395,7 @@ export function HomePage() {
         </section>
       </RevealSection>
 
-      {/* 5. Why we built PeerGrid */}
+      {/* 6. Why we built PeerGrid */}
       <RevealSection>
         <section
           aria-labelledby="why-built-heading"
@@ -371,7 +418,7 @@ export function HomePage() {
         </section>
       </RevealSection>
 
-      {/* 6. Who is it for? */}
+      {/* 7. Who is it for? */}
       <RevealSection>
         <section aria-labelledby="built-for-heading" className="space-y-3.5">
           <h2 id="built-for-heading" className="section-title">
@@ -402,7 +449,7 @@ export function HomePage() {
         </section>
       </RevealSection>
 
-      {/* 7. About Us */}
+      {/* 8. About Us */}
       <RevealSection>
         <section
           aria-labelledby="about-us-heading"
@@ -424,6 +471,8 @@ export function HomePage() {
           </div>
         </section>
       </RevealSection>
+
+      <CreatePostSheet open={postSheetOpen} onClose={() => setPostSheetOpen(false)} />
     </div>
   );
 }

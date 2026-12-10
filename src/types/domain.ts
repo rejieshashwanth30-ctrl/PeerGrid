@@ -16,8 +16,11 @@ export type InterestCategory =
   | 'Hackathons'
   | 'Research'
   | 'Projects'
+  | 'Competitions'
   | 'Startups'
-  | 'Collaborations';
+  | 'Open Source'
+  | 'Collaborations'
+  | 'Other';
 
 export type OpportunityType =
   | 'Hackathon'
@@ -25,9 +28,12 @@ export type OpportunityType =
   | 'Project'
   | 'Startup'
   | 'Collaboration'
+  | 'Competition'
   | 'Other';
 
-export type LookingForKind = 'Team Member' | 'Collaborator';
+export type PostKind = 'INVITE' | 'INTERESTED';
+
+export type LookingForKind = 'Team Member' | 'Collaborator' | 'Both';
 
 export type OpportunityAvailability = 'Immediately' | 'This Week' | 'Flexible';
 
@@ -39,11 +45,14 @@ export type OpportunitySort = 'newest' | 'relevant' | 'expiring_soon';
 
 export type NotificationType =
   | 'new_matching_opportunity'
+  | 'interested_match'
   | 'opportunity_interest'
   | 'contact_request'
   | 'opportunity_expiring_soon'
   | 'opportunity_closed'
   | 'system_notification';
+
+export type ConnectionStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED';
 
 export type PushPermissionState = 'default' | 'granted' | 'denied' | 'unsupported';
 
@@ -63,6 +72,7 @@ export interface InstitutionConfig {
 export interface ContactPreferences {
   showEmail: boolean;
   showPhone: boolean;
+  whatsappAvailable?: boolean;
 }
 
 export interface NotificationPreferences {
@@ -70,6 +80,20 @@ export interface NotificationPreferences {
   matchingOpportunities: boolean;
   contactRequests: boolean;
   opportunityUpdates: boolean;
+}
+
+export interface HackathonEntry {
+  id: string;
+  name: string;
+  role?: string;
+  year?: string;
+  achievement?: string;
+}
+
+export interface HackathonExperience {
+  participated: boolean;
+  count: number;
+  entries: HackathonEntry[];
 }
 
 export interface User {
@@ -81,9 +105,12 @@ export interface User {
   department: DepartmentCode;
   year: YearOfStudy;
   skills: string[];
+  tools?: string[];
   interestedIn: InterestCategory[];
+  lookingFor?: LookingForKind;
   availability: AvailabilityStatus;
   bio?: string;
+  hackathonExperience?: HackathonExperience;
   contactPreferences: ContactPreferences;
   notificationPreferences: NotificationPreferences;
   createdAt: string;
@@ -91,7 +118,9 @@ export interface User {
 }
 
 /** Public-facing student view respects contactPreferences when returned from API */
-export type Student = Omit<User, 'notificationPreferences' | 'onboardingCompleted'>;
+export type Student = Omit<User, 'notificationPreferences' | 'onboardingCompleted'> & {
+  hasPhone?: boolean;
+};
 
 export interface OpportunityAuthorSummary {
   id: string;
@@ -100,12 +129,15 @@ export interface OpportunityAuthorSummary {
   year: YearOfStudy;
   email?: string;
   phone?: string;
+  hasPhone?: boolean;
+  hackathonCount?: number;
   contactPreferences: ContactPreferences;
 }
 
 export interface Opportunity {
   id: string;
   institutionId: string;
+  postKind: PostKind;
   title: string;
   type: OpportunityType;
   lookingFor: LookingForKind;
@@ -114,6 +146,7 @@ export interface Opportunity {
   preferredYear: YearOfStudy | 'Any';
   skills: string[];
   description: string;
+  pastExperience?: string;
   availability: OpportunityAvailability;
   positionsAvailable: number;
   createdById: string;
@@ -147,6 +180,26 @@ export interface NotificationSubscription {
   userAgent?: string;
 }
 
+export interface ConnectionRecord {
+  id: string;
+  senderId: string;
+  receiverId: string;
+  opportunityId?: string;
+  status: ConnectionStatus;
+  createdAt: string;
+}
+
+export interface ConnectActionResponse {
+  studentId: string;
+  name: string;
+  canEmail: boolean;
+  email?: string;
+  canCall: boolean;
+  telHref?: string;
+  canWhatsApp: boolean;
+  whatsappHref?: string;
+}
+
 export interface StudentFilterQuery {
   search?: string;
   department?: DepartmentCode | 'All';
@@ -158,6 +211,7 @@ export interface StudentFilterQuery {
 
 export interface OpportunityFilterQuery {
   search?: string;
+  postKind?: PostKind | 'All';
   type?: OpportunityType | 'All';
   department?: DepartmentCode | 'All';
   year?: YearOfStudy | 'All';
@@ -168,6 +222,7 @@ export interface OpportunityFilterQuery {
 }
 
 export interface CreateOpportunityPayload {
+  postKind?: PostKind;
   title: string;
   type: OpportunityType;
   lookingFor: LookingForKind;
@@ -176,12 +231,14 @@ export interface CreateOpportunityPayload {
   preferredYear: YearOfStudy | 'Any';
   skills: string[];
   description: string;
+  pastExperience?: string;
   availability: OpportunityAvailability;
   expiryDays: OpportunityExpiryDays;
   positionsAvailable?: number;
 }
 
 export interface UpdateOpportunityPayload {
+  postKind?: PostKind;
   title?: string;
   type?: OpportunityType;
   lookingFor?: LookingForKind;
@@ -190,13 +247,15 @@ export interface UpdateOpportunityPayload {
   preferredYear?: YearOfStudy | 'Any';
   skills?: string[];
   description?: string;
+  pastExperience?: string;
   availability?: OpportunityAvailability;
   status?: OpportunityStatus;
+  positionsAvailable?: number;
 }
 
 export interface ContactRequestPayload {
   recipientStudentId: string;
   opportunityId?: string;
-  channel: 'email' | 'phone' | 'in_app';
+  channel: 'email' | 'phone' | 'whatsapp' | 'in_app';
   message: string;
 }

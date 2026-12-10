@@ -1,3 +1,4 @@
+import { Trophy } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { Student } from '../../types/domain';
 import { Button } from '../ui/Button';
@@ -7,15 +8,19 @@ import { SkillTag } from './SkillTag';
 
 interface StudentCardProps {
   student: Student;
+  onConnect?: (student: Student) => void;
 }
 
-export function StudentCard({ student }: StudentCardProps) {
+export function StudentCard({ student, onConnect }: StudentCardProps) {
   const visibleSkills = student.skills.slice(0, 4);
   const extraSkillsCount = student.skills.length - visibleSkills.length;
+  const hackathonCount = student.hackathonExperience?.participated
+    ? student.hackathonExperience.count
+    : 0;
 
   return (
-    <article className="surface-card-interactive p-4 flex flex-col justify-between gap-3.5">
-      <div className="space-y-3">
+    <article className="surface-card-interactive p-4 flex flex-col justify-between gap-3">
+      <div className="space-y-2.5">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
             <h3 className="text-[15.5px] font-semibold text-[var(--text-primary)] truncate">
@@ -41,22 +46,40 @@ export function StudentCard({ student }: StudentCardProps) {
           )}
         </div>
 
-        {student.interestedIn.length > 0 && (
-          <div className="text-[12.5px] text-[var(--text-muted)]">
-            <span>Interested in: </span>
-            <span className="text-[var(--text-secondary)] font-medium">
-              {student.interestedIn.join(' · ')}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12.5px] text-[var(--text-muted)]">
+          {hackathonCount > 0 && (
+            <span className="inline-flex items-center gap-1 font-medium text-[var(--text-secondary)]">
+              <Trophy className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+              {hackathonCount} {hackathonCount === 1 ? 'Hackathon' : 'Hackathons'}
             </span>
-          </div>
-        )}
+          )}
+          {student.interestedIn.length > 0 && (
+            <span className="truncate">
+              <span className="text-[var(--text-muted)]">Into: </span>
+              <span className="text-[var(--text-secondary)] font-medium">
+                {student.interestedIn.slice(0, 3).join(' · ')}
+              </span>
+            </span>
+          )}
+        </div>
       </div>
 
-      <div className="pt-2.5 border-t border-[var(--border)] flex items-center justify-end">
-        <Link to={`/students/${student.id}`} className="w-full sm:w-auto">
+      <div className="pt-2.5 border-t border-[var(--border)] flex items-center gap-2">
+        <Link to={`/students/${student.id}`} className="flex-1">
           <Button variant="secondary" size="sm" fullWidth>
             View Profile
           </Button>
         </Link>
+        {onConnect && (
+          <Button
+            type="button"
+            variant="primary"
+            size="sm"
+            onClick={() => onConnect(student)}
+          >
+            Connect
+          </Button>
+        )}
       </div>
     </article>
   );

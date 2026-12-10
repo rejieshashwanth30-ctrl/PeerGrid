@@ -1,11 +1,16 @@
 import { supabase } from '../utils/supabase/client';
 import type {
+  ConnectActionResponse,
+  ConnectionRecord,
+  ConnectionStatus,
   ContactRequestPayload,
   CreateOpportunityPayload,
+  HackathonExperience,
   InstitutionConfig,
   NotificationItemData,
   NotificationSubscription,
   Opportunity,
+  PostKind,
   PushPermissionState,
   Student,
   UpdateOpportunityPayload,
@@ -53,12 +58,14 @@ export interface StudentsQueryParams {
   skill?: string;
   interestedIn?: string;
   availability?: string;
+  minHackathons?: number;
   page?: number;
   limit?: number;
 }
 
 export interface OpportunitiesQueryParams {
   q?: string;
+  postKind?: PostKind | 'All';
   type?: string;
   department?: string;
   year?: string;
@@ -234,6 +241,7 @@ export const apiClient = {
       skill: params.skill,
       interestedIn: params.interestedIn,
       availability: params.availability,
+      minHackathons: params.minHackathons,
       page: params.page,
       limit: params.limit,
     });
@@ -244,12 +252,31 @@ export const apiClient = {
     return request(`/api/students/${encodeURIComponent(id)}`, { signal });
   },
 
+  getStudentConnectOptions(
+    id: string,
+    signal?: AbortSignal,
+  ): Promise<ConnectActionResponse> {
+    return request(`/api/students/${encodeURIComponent(id)}/connect`, { signal });
+  },
+
+  createConnection(payload: {
+    receiverId: string;
+    opportunityId?: string;
+    status?: ConnectionStatus;
+  }): Promise<{ connection: ConnectionRecord }> {
+    return request('/api/connections', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   getOpportunities(
     params: OpportunitiesQueryParams = {},
     signal?: AbortSignal,
   ): Promise<PaginatedOpportunitiesResponse> {
     const qs = buildQueryString({
       q: params.q,
+      postKind: params.postKind,
       type: params.type,
       department: params.department,
       year: params.year,
@@ -291,10 +318,14 @@ export const apiClient = {
     department: User['department'];
     year: User['year'];
     skills: string[];
+    tools?: string[];
     interestedIn: User['interestedIn'];
+    lookingFor?: User['lookingFor'];
     availability: User['availability'];
     phone?: string;
     showPhone?: boolean;
+    whatsappAvailable?: boolean;
+    hackathonExperience?: HackathonExperience;
   }): Promise<{ user: User }> {
     return request('/api/auth/onboarding', {
       method: 'POST',
@@ -325,6 +356,12 @@ export const apiClient = {
     return request(`/api/opportunities/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify(patch),
+    });
+  },
+
+  deleteOpportunity(id: string): Promise<{ ok: boolean; id: string }> {
+    return request(`/api/opportunities/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
     });
   },
 

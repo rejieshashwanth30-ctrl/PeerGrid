@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Users } from 'lucide-react';
-import { useSearchParams } from 'react-router-dom';
+import { Briefcase, Handshake, Sparkles, Users } from 'lucide-react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { ConnectSheet } from '../components/domain/ConnectSheet';
 import { FilterBar } from '../components/domain/FilterBar';
 import { FilterDrawer } from '../components/domain/FilterDrawer';
+import { OpportunityCard } from '../components/domain/OpportunityCard';
 import { SearchBar } from '../components/domain/SearchBar';
 import { SkillTag } from '../components/domain/SkillTag';
 import { StudentCard } from '../components/domain/StudentCard';
@@ -11,7 +13,12 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorState } from '../components/ui/ErrorState';
 import { Select } from '../components/ui/Select';
 import { CardSkeleton } from '../components/ui/Skeleton';
-import { AVAILABILITY_OPTIONS, INTEREST_OPTIONS } from '../config/institution';
+import {
+  AVAILABILITY_OPTIONS,
+  INTEREST_OPTIONS,
+  OPPORTUNITY_AVAILABILITY_OPTIONS,
+  OPPORTUNITY_TYPE_OPTIONS,
+} from '../config/institution';
 import { useApp } from '../context/AppContext';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { apiClient } from '../services/apiClient';
@@ -19,15 +26,36 @@ import type {
   AvailabilityStatus,
   DepartmentCode,
   InterestCategory,
+  Opportunity,
+  OpportunityAvailability,
+  OpportunitySort,
+  OpportunityType,
   Student,
   YearOfStudy,
 } from '../types/domain';
 
-const PAGE_LIMIT = 18;
+type DiscoverTab = 'students' | 'invites' | 'interested';
+const STUDENTS_LIMIT = 18;
+const POSTS_LIMIT = 12;
 
 export function DiscoverPage() {
-  const { institution } = useApp();
+  const { institution, dismissedOpportunityIds } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+
+  const rawTab = (searchParams.get('tab') || '').toLowerCase();
+  const activeTab: DiscoverTab =
+    rawTab === 'invites' ? 'invites' : rawTab === 'interested' ? 'interested' : 'students';
+
+  const setActiveTab = (tab: DiscoverTab) => {
+    const next = new URLSearchParams(searchParams);
+    if (tab === 'students') {
+      next.delete('tab');
+    } else {
+      next.set('tab', tab);
+    }
+    setSearchParams(next, { replace: true });
+  };
 
   const search = searchParams.get('q') ?? '';
   const debouncedSearch = useDebouncedValue(search, 280);
@@ -42,17 +70,35 @@ export function DiscoverPage() {
     setSearchParams(next, { replace: true });
   };
 
+  // Shared filters
   const [department, setDepartment] = useState<DepartmentCode | 'All'>('All');
   const [year, setYear] = useState<YearOfStudy | 'All'>('All');
   const [selectedSkill, setSelectedSkill] = useState<string>('All');
-  const [interestedIn, setInterestedIn] = useState<InterestCategory | 'All'>('All');
-  const [availability, setAvailability] = useState<AvailabilityStatus | 'All'>('All');
   const [drawerOpen, setDrawerOpen] = useState(false);
 
+  // Student-only filters
+  const [interestedIn, setInterestedIn] = useState<InterestCategory | 'All'>('All');
+  const [availability, setAvailability] = useState<AvailabilityStatus | 'All'>('All');
+  const [minHackathons, setMinHackathons] = useState<number>(0);
+
+  // Post-only filters
+  const [postType, setPostType] = useState<OpportunityType | 'All'>('All');
+  const [postAvailability, setPostAvailability] = useState<OpportunityAvailability | 'All'>('All');
+  const [sort, setSort] = useState<OpportunitySort>('newest');
+
+  // Student results
   const [students, setStudents] = useState<Student[]>([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
+  const [studentsTotal, setStudentsTotal] = useState(0);
+  const [studentsPage, setStudentsPage] = useState(1);
+  const [studentsHasMore, setStudentsHasMore] = useState(false);
+  const [connectTarget, setConnectTarget] = useState<Student | null>(null);
+
+  // Post results (Invites / Interested)
+  const [posts, setPosts] = useState<Opportunity[]>([]);
+  const [postsTotal, setPostsTotal] = useState(0);
+  const [postsPage, setPostsPage] = useState(1);
+  const [postsHasMore, setPostsHasMore] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -63,10 +109,26 @@ export function DiscoverPage() {
     if (department !== 'All') count++;
     if (year !== 'All') count++;
     if (selectedSkill !== 'All') count++;
-    if (interestedIn !== 'All') count++;
-    if (availability !== 'All') count++;
+    if (activeTab === 'students') {
+      if (interestedIn !== 'All') count++;
+      if (availability !== 'All') count++;
+      if (minHackathons > 0) count++;
+    } else {
+      if (postType !== 'All') count++;
+      if (postAvailability !== 'All') count++;
+    }
     return count;
-  }, [department, year, selectedSkill, interestedIn, availability]);
+  }, [
+    activeTab,
+    availability,
+    department,
+    interestedIn,
+    minHackathons,
+    postAvailability,
+    postType,
+    selectedSkill,
+    year,
+  ]);
 
   const resetFilters = () => {
     setSearch('');
@@ -75,90 +137,181 @@ export function DiscoverPage() {
     setSelectedSkill('All');
     setInterestedIn('All');
     setAvailability('All');
+    setMinHackathons(0);
+    setPostType('All');
+    setPostAvailability('All');
+    setSort('newest');
   };
 
   useEffect(() => {
     const controller = new AbortController();
     setLoading(true);
     setFetchError(null);
-    setPage(1);
 
-    apiClient
-      .getStudents(
-        {
+    if (activeTab === 'students') {
+      setStudentsPage(1);
+      apiClient
+        .getStudents(
+          {
+            q: debouncedSearch.trim(),
+            department,
+            year,
+            skill: selectedSkill,
+            interestedIn,
+            availability,
+            minHackathons: minHackathons > 0 ? minHackathons : undefined,
+            page: 1,
+            limit: STUDENTS_LIMIT,
+          },
+          controller.signal,
+        )
+        .then((res) => {
+          setStudents(res.students);
+          setStudentsTotal(res.total);
+          setStudentsHasMore(res.hasMore);
+          setStudentsPage(res.page);
+        })
+        .catch((err) => {
+          if (err instanceof DOMException && err.name === 'AbortError') return;
+          setFetchError("We're having trouble loading this right now. Please try again.");
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    } else {
+      setPostsPage(1);
+      apiClient
+        .getOpportunities(
+          {
+            postKind: activeTab === 'invites' ? 'INVITE' : 'INTERESTED',
+            q: debouncedSearch.trim(),
+            type: postType,
+            department,
+            year,
+            skill: selectedSkill,
+            availability: postAvailability,
+            sort,
+            page: 1,
+            limit: POSTS_LIMIT,
+          },
+          controller.signal,
+        )
+        .then((res) => {
+          setPosts(res.opportunities);
+          setPostsTotal(res.total);
+          setPostsHasMore(res.hasMore);
+          setPostsPage(res.page);
+        })
+        .catch((err) => {
+          if (err instanceof DOMException && err.name === 'AbortError') return;
+          setFetchError("We're having trouble loading this right now. Please try again.");
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    }
+
+    return () => {
+      controller.abort();
+    };
+  }, [
+    activeTab,
+    availability,
+    debouncedSearch,
+    department,
+    interestedIn,
+    minHackathons,
+    postAvailability,
+    postType,
+    reloadNonce,
+    selectedSkill,
+    sort,
+    year,
+  ]);
+
+  const handleLoadMore = useCallback(async () => {
+    if (loadingMore) return;
+    if (activeTab === 'students') {
+      if (!studentsHasMore) return;
+      setLoadingMore(true);
+      try {
+        const res = await apiClient.getStudents({
           q: debouncedSearch.trim(),
           department,
           year,
           skill: selectedSkill,
           interestedIn,
           availability,
-          page: 1,
-          limit: PAGE_LIMIT,
-        },
-        controller.signal,
-      )
-      .then((res) => {
-        setStudents(res.students);
-        setTotal(res.total);
-        setHasMore(res.hasMore);
-        setPage(res.page);
-      })
-      .catch((err) => {
-        if (err instanceof DOMException && err.name === 'AbortError') return;
-        setFetchError("We're having trouble loading this right now. Please try again.");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      });
-
-    return () => {
-      controller.abort();
-    };
-  }, [debouncedSearch, department, year, selectedSkill, interestedIn, availability, reloadNonce]);
-
-  const handleLoadMore = useCallback(async () => {
-    if (loadingMore || !hasMore) return;
-    setLoadingMore(true);
-    const nextPage = page + 1;
-    try {
-      const res = await apiClient.getStudents({
-        q: debouncedSearch.trim(),
-        department,
-        year,
-        skill: selectedSkill,
-        interestedIn,
-        availability,
-        page: nextPage,
-        limit: PAGE_LIMIT,
-      });
-      setStudents((prev) => {
-        const seen = new Set(prev.map((s) => s.id));
-        const added = res.students.filter((s) => !seen.has(s.id));
-        return [...prev, ...added];
-      });
-      setTotal(res.total);
-      setHasMore(res.hasMore);
-      setPage(res.page);
-    } catch {
-      setFetchError("We're having trouble loading more students right now.");
-    } finally {
-      setLoadingMore(false);
+          minHackathons: minHackathons > 0 ? minHackathons : undefined,
+          page: studentsPage + 1,
+          limit: STUDENTS_LIMIT,
+        });
+        setStudents((prev) => {
+          const seen = new Set(prev.map((s) => s.id));
+          return [...prev, ...res.students.filter((s) => !seen.has(s.id))];
+        });
+        setStudentsTotal(res.total);
+        setStudentsHasMore(res.hasMore);
+        setStudentsPage(res.page);
+      } catch {
+        setFetchError("We're having trouble loading more students right now.");
+      } finally {
+        setLoadingMore(false);
+      }
+    } else {
+      if (!postsHasMore) return;
+      setLoadingMore(true);
+      try {
+        const res = await apiClient.getOpportunities({
+          postKind: activeTab === 'invites' ? 'INVITE' : 'INTERESTED',
+          q: debouncedSearch.trim(),
+          type: postType,
+          department,
+          year,
+          skill: selectedSkill,
+          availability: postAvailability,
+          sort,
+          page: postsPage + 1,
+          limit: POSTS_LIMIT,
+        });
+        setPosts((prev) => {
+          const seen = new Set(prev.map((o) => o.id));
+          return [...prev, ...res.opportunities.filter((o) => !seen.has(o.id))];
+        });
+        setPostsTotal(res.total);
+        setPostsHasMore(res.hasMore);
+        setPostsPage(res.page);
+      } catch {
+        setFetchError("We're having trouble loading more posts right now.");
+      } finally {
+        setLoadingMore(false);
+      }
     }
   }, [
+    activeTab,
     availability,
     debouncedSearch,
     department,
-    hasMore,
     interestedIn,
     loadingMore,
-    page,
+    minHackathons,
+    postAvailability,
+    postType,
+    postsHasMore,
+    postsPage,
     selectedSkill,
+    sort,
+    studentsHasMore,
+    studentsPage,
     year,
   ]);
 
-  const filterFields = (
+  const visiblePosts = useMemo(
+    () => posts.filter((o) => !dismissedOpportunityIds.includes(o.id)),
+    [posts, dismissedOpportunityIds],
+  );
+
+  const studentFilterFields = (
     <>
       <Select
         label="Department"
@@ -169,7 +322,6 @@ export function DiscoverPage() {
           ...institution.departments.map((d) => ({ value: d, label: d })),
         ]}
       />
-
       <Select
         label="Year"
         value={year}
@@ -179,7 +331,6 @@ export function DiscoverPage() {
           ...institution.years.map((y) => ({ value: y, label: `${y} Year` })),
         ]}
       />
-
       <Select
         label="Skills"
         value={selectedSkill}
@@ -189,7 +340,6 @@ export function DiscoverPage() {
           ...institution.skillsCatalog.map((s) => ({ value: s, label: s })),
         ]}
       />
-
       <Select
         label="Interested In"
         value={interestedIn}
@@ -199,7 +349,6 @@ export function DiscoverPage() {
           ...INTEREST_OPTIONS.map((i) => ({ value: i, label: i })),
         ]}
       />
-
       <Select
         label="Availability"
         value={availability}
@@ -209,24 +358,140 @@ export function DiscoverPage() {
           ...AVAILABILITY_OPTIONS.map((a) => ({ value: a, label: a })),
         ]}
       />
+      <Select
+        label="Hackathons"
+        value={String(minHackathons)}
+        onChange={(e) => setMinHackathons(Number(e.target.value))}
+        options={[
+          { value: '0', label: 'Any Experience' },
+          { value: '1', label: '1+ Hackathons' },
+          { value: '3', label: '3+ Hackathons' },
+        ]}
+      />
+    </>
+  );
+
+  const postFilterFields = (
+    <>
+      <Select
+        label="Category"
+        value={postType}
+        onChange={(e) => setPostType(e.target.value as OpportunityType | 'All')}
+        options={[
+          { value: 'All', label: 'All Categories' },
+          ...OPPORTUNITY_TYPE_OPTIONS.map((t) => ({ value: t, label: t })),
+        ]}
+      />
+      <Select
+        label="Department"
+        value={department}
+        onChange={(e) => setDepartment(e.target.value as DepartmentCode | 'All')}
+        options={[
+          { value: 'All', label: 'All Departments' },
+          ...institution.departments.map((d) => ({ value: d, label: d })),
+        ]}
+      />
+      <Select
+        label="Year"
+        value={year}
+        onChange={(e) => setYear(e.target.value as YearOfStudy | 'All')}
+        options={[
+          { value: 'All', label: 'All Years' },
+          ...institution.years.map((y) => ({ value: y, label: `${y} Year` })),
+        ]}
+      />
+      <Select
+        label="Skills"
+        value={selectedSkill}
+        onChange={(e) => setSelectedSkill(e.target.value)}
+        options={[
+          { value: 'All', label: 'All Skills' },
+          ...institution.skillsCatalog.map((s) => ({ value: s, label: s })),
+        ]}
+      />
+      <Select
+        label="Availability"
+        value={postAvailability}
+        onChange={(e) => setPostAvailability(e.target.value as OpportunityAvailability | 'All')}
+        options={[
+          { value: 'All', label: 'Any Timeline' },
+          ...OPPORTUNITY_AVAILABILITY_OPTIONS.map((a) => ({ value: a, label: a })),
+        ]}
+      />
     </>
   );
 
   return (
     <div className="space-y-5">
       <header>
-        <h1 className="page-title">Discover Students</h1>
-        <p className="mt-1.5 text-[14.5px] text-[var(--text-secondary)]">
-          Find students across departments for your next project or collaboration.
+        <h1 className="page-title">Discover</h1>
+        <p className="mt-1 text-[14.5px] text-[var(--text-secondary)]">
+          Browse students, active Invites, and Interested peers across SKCET departments.
         </p>
       </header>
+
+      {/* Mobile-first Segmented Control */}
+      <div
+        className="grid grid-cols-3 gap-1.5 p-1 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] max-w-md"
+        role="tablist"
+        aria-label="Discover mode"
+      >
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'students'}
+          onClick={() => setActiveTab('students')}
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer ${
+            activeTab === 'students'
+              ? 'bg-[var(--surface)] text-[var(--accent)] border border-[var(--border)] shadow-xs'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <Users className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Students</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'invites'}
+          onClick={() => setActiveTab('invites')}
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer ${
+            activeTab === 'invites'
+              ? 'bg-[var(--surface)] text-[var(--accent)] border border-[var(--border)] shadow-xs'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <Handshake className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Invites</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'interested'}
+          onClick={() => setActiveTab('interested')}
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer ${
+            activeTab === 'interested'
+              ? 'bg-[var(--surface)] text-[var(--accent)] border border-[var(--border)] shadow-xs'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Interested</span>
+        </button>
+      </div>
 
       <div className="space-y-3">
         <SearchBar
           value={search}
           onChange={setSearch}
-          placeholder="Search by name, skill or department"
-          ariaLabel="Search students by name, skill or department"
+          placeholder={
+            activeTab === 'students'
+              ? 'Search students by name, skill or department'
+              : `Search ${activeTab === 'invites' ? 'Invites' : 'Interested posts'} by title, skill or department`
+          }
+          ariaLabel="Search discovery results"
         />
 
         <FilterBar
@@ -234,12 +499,27 @@ export function DiscoverPage() {
           onReset={resetFilters}
           onOpenMobileDrawer={() => setDrawerOpen(true)}
           rightSlot={
-            <span className="text-[13px] font-medium text-[var(--text-muted)] shrink-0">
-              {total} {total === 1 ? 'student' : 'students'}
-            </span>
+            activeTab === 'students' ? (
+              <span className="text-[13px] font-medium text-[var(--text-muted)] shrink-0">
+                {studentsTotal} {studentsTotal === 1 ? 'student' : 'students'}
+              </span>
+            ) : (
+              <div className="w-36 sm:w-40">
+                <Select
+                  aria-label="Sort posts"
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as OpportunitySort)}
+                  options={[
+                    { value: 'newest', label: 'Sort: Newest' },
+                    { value: 'relevant', label: 'Sort: Most Relevant' },
+                    { value: 'expiring_soon', label: 'Sort: Expiring Soon' },
+                  ]}
+                />
+              </div>
+            )
           }
         >
-          {filterFields}
+          {activeTab === 'students' ? studentFilterFields : postFilterFields}
         </FilterBar>
 
         {/* Quick skill chips */}
@@ -257,23 +537,73 @@ export function DiscoverPage() {
         </div>
       </div>
 
-      {loading && students.length === 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          <CardSkeleton />
+      {activeTab === 'students' ? (
+        loading && students.length === 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <CardSkeleton />
+            <CardSkeleton />
+            <CardSkeleton />
+          </div>
+        ) : fetchError && students.length === 0 ? (
+          <ErrorState onRetry={() => setReloadNonce((n) => n + 1)} />
+        ) : students.length > 0 ? (
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {students.map((student) => (
+                <StudentCard
+                  key={student.id}
+                  student={student}
+                  onConnect={(target) => setConnectTarget(target)}
+                />
+              ))}
+            </div>
+
+            {studentsHasMore && (
+              <div className="flex justify-center pt-1">
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onClick={handleLoadMore}
+                  disabled={loadingMore}
+                >
+                  {loadingMore
+                    ? 'Loading...'
+                    : `Load more students (${students.length} of ${studentsTotal})`}
+                </Button>
+              </div>
+            )}
+          </div>
+        ) : activeFilterCount > 0 || debouncedSearch.trim() ? (
+          <EmptyState
+            icon={<Users className="h-5 w-5" />}
+            title="No students found."
+            description="Try changing your filters."
+            actionLabel="Reset Filters"
+            onAction={resetFilters}
+          />
+        ) : (
+          <EmptyState
+            icon={<Users className="h-5 w-5" />}
+            title="No students found."
+            description="Students from SKCET who complete their profile will appear here."
+          />
+        )
+      ) : loading && visiblePosts.length === 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <CardSkeleton />
           <CardSkeleton />
         </div>
-      ) : fetchError && students.length === 0 ? (
+      ) : fetchError && visiblePosts.length === 0 ? (
         <ErrorState onRetry={() => setReloadNonce((n) => n + 1)} />
-      ) : students.length > 0 ? (
+      ) : visiblePosts.length > 0 ? (
         <div className="space-y-5">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {students.map((student) => (
-              <StudentCard key={student.id} student={student} />
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {visiblePosts.map((opp) => (
+              <OpportunityCard key={opp.id} opportunity={opp} />
             ))}
           </div>
 
-          {hasMore && (
+          {postsHasMore && (
             <div className="flex justify-center pt-1">
               <Button
                 variant="secondary"
@@ -281,24 +611,32 @@ export function DiscoverPage() {
                 onClick={handleLoadMore}
                 disabled={loadingMore}
               >
-                {loadingMore ? 'Loading...' : `Load more students (${students.length} of ${total})`}
+                {loadingMore ? 'Loading...' : `Load more (${posts.length} of ${postsTotal})`}
               </Button>
             </div>
           )}
         </div>
       ) : activeFilterCount > 0 || debouncedSearch.trim() ? (
         <EmptyState
-          icon={<Users className="h-5 w-5" />}
-          title="No students found."
-          description="Try changing your filters."
+          icon={<Briefcase className="h-5 w-5" />}
+          title={`No ${activeTab === 'invites' ? 'Invites' : 'Interested posts'} match your filters.`}
+          description="Try adjusting your filters or search query."
           actionLabel="Reset Filters"
           onAction={resetFilters}
         />
       ) : (
         <EmptyState
-          icon={<Users className="h-5 w-5" />}
-          title="No students found."
-          description="Students from SKCET who complete their profile will appear here."
+          icon={activeTab === 'invites' ? <Handshake className="h-5 w-5" /> : <Sparkles className="h-5 w-5" />}
+          title={activeTab === 'invites' ? 'No active Invites yet.' : 'No Interested posts yet.'}
+          description={
+            activeTab === 'invites'
+              ? 'Be the first to invite collaborators for a hackathon, research, or project.'
+              : 'Let Invite creators know what opportunities you want to join.'
+          }
+          actionLabel={activeTab === 'invites' ? 'Post an Invite' : 'Post Interest'}
+          onAction={() =>
+            navigate(`/opportunities/new?kind=${activeTab === 'invites' ? 'INVITE' : 'INTERESTED'}`)
+          }
         />
       )}
 
@@ -306,10 +644,16 @@ export function DiscoverPage() {
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         onReset={resetFilters}
-        title="Filter Students"
+        title={activeTab === 'students' ? 'Filter Students' : 'Filter Posts'}
       >
-        {filterFields}
+        {activeTab === 'students' ? studentFilterFields : postFilterFields}
       </FilterDrawer>
+
+      <ConnectSheet
+        open={Boolean(connectTarget)}
+        onClose={() => setConnectTarget(null)}
+        target={connectTarget}
+      />
     </div>
   );
 }

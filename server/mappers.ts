@@ -1,6 +1,7 @@
 import type {
   AvailabilityStatus,
   DepartmentCode,
+  HackathonEntry,
   InstitutionConfig,
   InterestCategory,
   LookingForKind,
@@ -10,6 +11,7 @@ import type {
   OpportunityAvailability,
   OpportunityStatus,
   OpportunityType,
+  PostKind,
   Student,
   User,
   YearOfStudy,
@@ -37,11 +39,17 @@ export interface UserRow {
   department: DepartmentCode;
   year: YearOfStudy;
   skills: string[];
+  tools: string[];
   interested_in: InterestCategory[];
+  looking_for: LookingForKind;
   availability: AvailabilityStatus;
   bio: string | null;
   show_email: boolean;
   show_phone: boolean;
+  whatsapp_available: boolean;
+  hackathon_participated: boolean;
+  hackathon_count: number;
+  hackathon_entries: HackathonEntry[];
   notif_new_opportunities: boolean;
   notif_matching_opportunities: boolean;
   notif_contact_requests: boolean;
@@ -53,6 +61,7 @@ export interface UserRow {
 export interface OpportunityJoinedRow {
   id: string;
   institution_id: string;
+  post_kind: PostKind;
   title: string;
   type: OpportunityType;
   looking_for: LookingForKind;
@@ -61,6 +70,7 @@ export interface OpportunityJoinedRow {
   preferred_year: YearOfStudy | 'Any';
   skills: string[];
   description: string;
+  past_experience: string | null;
   availability: OpportunityAvailability;
   positions_available: number;
   created_by_id: string;
@@ -74,8 +84,11 @@ export interface OpportunityJoinedRow {
   author_year: YearOfStudy;
   author_email: string;
   author_phone: string | null;
+  author_has_phone?: boolean;
   author_show_email: boolean;
   author_show_phone: boolean;
+  author_whatsapp_available: boolean;
+  author_hackathon_count: number;
 }
 
 export interface NotificationRow {
@@ -89,6 +102,30 @@ export interface NotificationRow {
   action_url: string | null;
   related_opportunity_id: string | null;
   related_student_id: string | null;
+}
+
+export interface PublicStudentRow {
+  id: string;
+  institution_id: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  has_phone?: boolean;
+  department: DepartmentCode;
+  year: YearOfStudy;
+  skills: string[];
+  tools: string[];
+  interested_in: InterestCategory[];
+  looking_for: LookingForKind;
+  availability: AvailabilityStatus;
+  bio: string | null;
+  show_email: boolean;
+  show_phone: boolean;
+  whatsapp_available: boolean;
+  hackathon_participated: boolean;
+  hackathon_count: number;
+  hackathon_entries: HackathonEntry[];
+  created_at: Date | string;
 }
 
 function toIso(value: Date | string): string {
@@ -110,7 +147,9 @@ export function mapInstitution(row: InstitutionRow): InstitutionConfig {
   };
 }
 
-export function isUserProfileComplete(row: Pick<UserRow, 'name' | 'department' | 'year' | 'onboarding_completed'>): boolean {
+export function isUserProfileComplete(
+  row: Pick<UserRow, 'name' | 'department' | 'year' | 'onboarding_completed'>,
+): boolean {
   return Boolean(
     row.onboarding_completed &&
       row.name?.trim() &&
@@ -129,12 +168,20 @@ export function mapUser(row: UserRow): User {
     department: row.department,
     year: row.year,
     skills: row.skills ?? [],
+    tools: row.tools ?? [],
     interestedIn: row.interested_in ?? [],
+    lookingFor: row.looking_for || 'Both',
     availability: row.availability,
     bio: row.bio ?? undefined,
+    hackathonExperience: {
+      participated: Boolean(row.hackathon_participated),
+      count: Number(row.hackathon_count || 0),
+      entries: Array.isArray(row.hackathon_entries) ? row.hackathon_entries : [],
+    },
     contactPreferences: {
       showEmail: row.show_email,
       showPhone: row.show_phone,
+      whatsappAvailable: Boolean(row.whatsapp_available),
     },
     notificationPreferences: {
       newOpportunities: row.notif_new_opportunities,
@@ -147,48 +194,44 @@ export function mapUser(row: UserRow): User {
   };
 }
 
-export interface PublicStudentRow {
-  id: string;
-  institution_id: string;
-  name: string;
-  email: string;
-  phone: string | null;
-  department: DepartmentCode;
-  year: YearOfStudy;
-  skills: string[];
-  interested_in: InterestCategory[];
-  availability: AvailabilityStatus;
-  bio: string | null;
-  show_email: boolean;
-  show_phone: boolean;
-  created_at: Date | string;
-}
-
 export function mapPublicStudent(row: PublicStudentRow): Student {
+  const canSharePhone = Boolean(row.show_phone);
+  const rawPhone = canSharePhone ? (row.phone ?? undefined) : undefined;
   return {
     id: row.id,
     institutionId: row.institution_id,
     name: row.name,
     email: row.show_email ? row.email : '',
-    phone: row.show_phone ? (row.phone ?? undefined) : undefined,
+    phone: rawPhone,
+    hasPhone: canSharePhone && Boolean(row.has_phone ?? row.phone),
     department: row.department,
     year: row.year,
     skills: row.skills ?? [],
+    tools: row.tools ?? [],
     interestedIn: row.interested_in ?? [],
+    lookingFor: row.looking_for || 'Both',
     availability: row.availability,
     bio: row.bio ?? undefined,
+    hackathonExperience: {
+      participated: Boolean(row.hackathon_participated),
+      count: Number(row.hackathon_count || 0),
+      entries: Array.isArray(row.hackathon_entries) ? row.hackathon_entries : [],
+    },
     contactPreferences: {
       showEmail: row.show_email,
       showPhone: row.show_phone,
+      whatsappAvailable: canSharePhone && Boolean(row.whatsapp_available),
     },
     createdAt: toIso(row.created_at),
   };
 }
 
 export function mapOpportunity(row: OpportunityJoinedRow): Opportunity {
+  const canSharePhone = Boolean(row.author_show_phone);
   return {
     id: row.id,
     institutionId: row.institution_id,
+    postKind: row.post_kind || 'INVITE',
     title: row.title,
     type: row.type,
     lookingFor: row.looking_for,
@@ -197,6 +240,7 @@ export function mapOpportunity(row: OpportunityJoinedRow): Opportunity {
     preferredYear: row.preferred_year,
     skills: row.skills ?? [],
     description: row.description,
+    pastExperience: row.past_experience ?? undefined,
     availability: row.availability,
     positionsAvailable: row.positions_available,
     createdById: row.created_by_id,
@@ -206,10 +250,13 @@ export function mapOpportunity(row: OpportunityJoinedRow): Opportunity {
       department: row.author_department,
       year: row.author_year,
       email: row.author_show_email ? row.author_email : undefined,
-      phone: row.author_show_phone ? (row.author_phone ?? undefined) : undefined,
+      phone: canSharePhone ? (row.author_phone ?? undefined) : undefined,
+      hasPhone: canSharePhone && Boolean(row.author_has_phone ?? row.author_phone),
+      hackathonCount: Number(row.author_hackathon_count || 0),
       contactPreferences: {
         showEmail: row.author_show_email,
         showPhone: row.author_show_phone,
+        whatsappAvailable: canSharePhone && Boolean(row.author_whatsapp_available),
       },
     },
     createdAt: toIso(row.created_at),

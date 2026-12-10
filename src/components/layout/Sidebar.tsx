@@ -14,7 +14,7 @@ import { useApp } from '../../context/AppContext';
 const PRIMARY_LINKS = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/discover', label: 'Discover', icon: Compass },
-  { to: '/opportunities', label: 'Opportunities', icon: Briefcase },
+  { to: '/opportunities', label: 'Invites & Interested', icon: Briefcase },
   { to: '/my-posts', label: 'My Posts', icon: FileText },
   { to: '/notifications', label: 'Notifications', icon: Bell, showBadge: true },
   { to: '/profile', label: 'Profile', icon: User },

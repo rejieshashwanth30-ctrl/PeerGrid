@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BellRing, CheckCircle2, Download, Monitor, Moon, Plus, Share, Sun } from 'lucide-react';
+import { BellRing, CheckCircle2, Download, Monitor, Moon, Plus, Share, Sun, Trash2 } from 'lucide-react';
 import { SkillTag } from '../components/domain/SkillTag';
 import { Button } from '../components/ui/Button';
 import { ErrorState } from '../components/ui/ErrorState';
@@ -7,14 +7,16 @@ import { Input } from '../components/ui/Input';
 import { Select } from '../components/ui/Select';
 import { ProfileSkeleton } from '../components/ui/Skeleton';
 import { Textarea } from '../components/ui/Textarea';
-import { AVAILABILITY_OPTIONS, INTEREST_OPTIONS } from '../config/institution';
+import { AVAILABILITY_OPTIONS, INTEREST_OPTIONS, LOOKING_FOR_OPTIONS } from '../config/institution';
 import { useApp } from '../context/AppContext';
 import { usePwa } from '../context/PwaContext';
 import { useTheme, type ThemePreference } from '../context/ThemeContext';
 import type {
   AvailabilityStatus,
   DepartmentCode,
+  HackathonEntry,
   InterestCategory,
+  LookingForKind,
   YearOfStudy,
 } from '../types/domain';
 
@@ -66,15 +68,36 @@ export function SettingsPage() {
   const [bio, setBio] = useState(currentUser?.bio ?? '');
   const [skills, setSkills] = useState<string[]>(currentUser?.skills ?? []);
   const [customSkill, setCustomSkill] = useState('');
+  const [tools, setTools] = useState<string[]>(currentUser?.tools ?? []);
+  const [customTool, setCustomTool] = useState('');
   const [interestedIn, setInterestedIn] = useState<InterestCategory[]>(
     currentUser?.interestedIn ?? [],
+  );
+  const [lookingFor, setLookingFor] = useState<LookingForKind>(
+    currentUser?.lookingFor ?? 'Both',
   );
   const [availability, setAvailability] = useState<AvailabilityStatus>(
     currentUser?.availability ?? 'Available',
   );
+  const [hackathonParticipated, setHackathonParticipated] = useState<boolean>(
+    currentUser?.hackathonExperience?.participated ?? false,
+  );
+  const [hackathonCount, setHackathonCount] = useState<number>(
+    currentUser?.hackathonExperience?.count ?? 0,
+  );
+  const [hackathonEntries, setHackathonEntries] = useState<HackathonEntry[]>(
+    currentUser?.hackathonExperience?.entries ?? [],
+  );
+  const [newHackName, setNewHackName] = useState('');
+  const [newHackRole, setNewHackRole] = useState('');
+  const [newHackYear, setNewHackYear] = useState('');
+  const [newHackResult, setNewHackResult] = useState('');
   const [phone, setPhone] = useState(currentUser?.phone ?? '');
   const [showEmail, setShowEmail] = useState(currentUser?.contactPreferences.showEmail ?? true);
   const [showPhone, setShowPhone] = useState(currentUser?.contactPreferences.showPhone ?? false);
+  const [whatsappAvailable, setWhatsappAvailable] = useState(
+    currentUser?.contactPreferences.whatsappAvailable ?? false,
+  );
   const [notifPrefs, setNotifPrefs] = useState(
     currentUser?.notificationPreferences ?? {
       newOpportunities: true,
@@ -92,11 +115,17 @@ export function SettingsPage() {
     setYear(currentUser.year);
     setBio(currentUser.bio ?? '');
     setSkills(currentUser.skills);
+    setTools(currentUser.tools ?? []);
     setInterestedIn(currentUser.interestedIn);
+    setLookingFor(currentUser.lookingFor ?? 'Both');
     setAvailability(currentUser.availability);
+    setHackathonParticipated(currentUser.hackathonExperience?.participated ?? false);
+    setHackathonCount(currentUser.hackathonExperience?.count ?? 0);
+    setHackathonEntries(currentUser.hackathonExperience?.entries ?? []);
     setPhone(currentUser.phone ?? '');
     setShowEmail(currentUser.contactPreferences.showEmail);
     setShowPhone(currentUser.contactPreferences.showPhone);
+    setWhatsappAvailable(currentUser.contactPreferences.whatsappAvailable ?? false);
     setNotifPrefs(currentUser.notificationPreferences);
   }, [currentUser]);
 
@@ -127,6 +156,37 @@ export function SettingsPage() {
     setCustomSkill('');
   };
 
+  const addCustomTool = () => {
+    const trimmed = customTool.trim();
+    if (!trimmed) return;
+    if (!tools.some((t) => t.toLowerCase() === trimmed.toLowerCase())) {
+      setTools((prev) => [...prev, trimmed]);
+    }
+    setCustomTool('');
+  };
+
+  const addHackathonEntry = () => {
+    const cleanName = newHackName.trim();
+    if (!cleanName) return;
+    const entry: HackathonEntry = {
+      id: `hack_${Date.now()}`,
+      name: cleanName,
+      role: newHackRole.trim() || undefined,
+      year: newHackYear.trim() || undefined,
+      achievement: newHackResult.trim() || undefined,
+    };
+    const nextEntries = [...hackathonEntries, entry];
+    setHackathonEntries(nextEntries);
+    setHackathonParticipated(true);
+    if (hackathonCount < nextEntries.length) {
+      setHackathonCount(nextEntries.length);
+    }
+    setNewHackName('');
+    setNewHackRole('');
+    setNewHackYear('');
+    setNewHackResult('');
+  };
+
   const toggleInterest = (item: InterestCategory) => {
     setInterestedIn((prev) =>
       prev.includes(item) ? prev.filter((i) => i !== item) : [...prev, item],
@@ -143,12 +203,22 @@ export function SettingsPage() {
       year,
       bio: bio.trim(),
       skills,
+      tools,
       interestedIn,
+      lookingFor,
       availability,
+      hackathonExperience: {
+        participated: hackathonParticipated,
+        count: hackathonParticipated
+          ? Math.max(hackathonCount || 0, hackathonEntries.length, 1)
+          : 0,
+        entries: hackathonParticipated ? hackathonEntries : [],
+      },
       phone: phone.trim() || undefined,
       contactPreferences: {
         showEmail,
         showPhone: Boolean(showPhone && phone.trim()),
+        whatsappAvailable: Boolean(showPhone && whatsappAvailable && phone.trim()),
       },
       notificationPreferences: notifPrefs,
     });
@@ -367,6 +437,45 @@ export function SettingsPage() {
 
           <div className="space-y-2">
             <span className="block text-[13.5px] font-medium text-[var(--text-primary)]">
+              Tools (optional)
+            </span>
+            {tools.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {tools.map((tool) => (
+                  <SkillTag
+                    key={tool}
+                    label={tool}
+                    selected
+                    onRemove={() => setTools((prev) => prev.filter((item) => item !== tool))}
+                  />
+                ))}
+              </div>
+            )}
+            <div className="flex gap-2 pt-1 max-w-sm">
+              <Input
+                placeholder="Add tool (e.g. Figma, Docker, Git)"
+                value={customTool}
+                onChange={(e) => setCustomTool(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    addCustomTool();
+                  }
+                }}
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={addCustomTool}
+                leftIcon={<Plus className="h-4 w-4" />}
+              >
+                Add
+              </Button>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <span className="block text-[13.5px] font-medium text-[var(--text-primary)]">
               Interested In
             </span>
             <div className="flex flex-wrap gap-1.5">
@@ -382,17 +491,152 @@ export function SettingsPage() {
           </div>
         </section>
 
-        {/* Availability Section */}
+        {/* Availability & Collaboration Section */}
         <section className="surface-card p-5 sm:p-6 space-y-4">
-          <h2 className="section-title">Availability</h2>
-          <div className="max-w-xs">
+          <h2 className="section-title">Availability &amp; Collaboration</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-xl">
             <Select
               label="Current collaboration status"
               value={availability}
               onChange={(e) => setAvailability(e.target.value as AvailabilityStatus)}
               options={AVAILABILITY_OPTIONS.map((a) => ({ value: a, label: a }))}
             />
+            <Select
+              label="Looking for"
+              value={lookingFor}
+              onChange={(e) => setLookingFor(e.target.value as LookingForKind)}
+              options={LOOKING_FOR_OPTIONS.map((l) => ({ value: l, label: l }))}
+            />
           </div>
+        </section>
+
+        {/* Hackathon Experience */}
+        <section className="surface-card p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="section-title">Hackathon Experience</h2>
+              <p className="mt-0.5 text-[13px] text-[var(--text-muted)]">
+                Helps teammates quickly evaluate hackathon background. Event names are optional.
+              </p>
+            </div>
+
+            <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] p-0.5">
+              <button
+                type="button"
+                onClick={() => setHackathonParticipated(false)}
+                className={`px-3 py-1 rounded-md text-[12.5px] font-medium cursor-pointer ${
+                  !hackathonParticipated
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                No
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setHackathonParticipated(true);
+                  if (hackathonCount === 0) setHackathonCount(1);
+                }}
+                className={`px-3 py-1 rounded-md text-[12.5px] font-medium cursor-pointer ${
+                  hackathonParticipated
+                    ? 'bg-[var(--accent)] text-white'
+                    : 'text-[var(--text-secondary)]'
+                }`}
+              >
+                Yes
+              </button>
+            </div>
+          </div>
+
+          {hackathonParticipated && (
+            <div className="space-y-4 pt-2 border-t border-[var(--border)]">
+              <div className="max-w-xs">
+                <Input
+                  label="Number of hackathons"
+                  type="number"
+                  min={1}
+                  max={99}
+                  value={String(hackathonCount || 1)}
+                  onChange={(e) =>
+                    setHackathonCount(Math.max(1, Math.min(99, Number(e.target.value) || 1)))
+                  }
+                />
+              </div>
+
+              {hackathonEntries.length > 0 && (
+                <ul className="space-y-2">
+                  {hackathonEntries.map((entry) => (
+                    <li
+                      key={entry.id}
+                      className="flex items-center justify-between gap-3 rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] px-3.5 py-2.5 text-[13.5px]"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[var(--text-primary)] truncate">
+                          {entry.name} {entry.year ? `(${entry.year})` : ''}
+                        </div>
+                        {(entry.role || entry.achievement) && (
+                          <div className="text-[12.5px] text-[var(--text-secondary)] truncate">
+                            {entry.role ? `Role: ${entry.role}` : ''}
+                            {entry.role && entry.achievement ? ' · ' : ''}
+                            {entry.achievement || ''}
+                          </div>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setHackathonEntries((prev) => prev.filter((item) => item.id !== entry.id))
+                        }
+                        aria-label={`Remove ${entry.name}`}
+                        className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--danger)] hover:bg-[var(--surface-secondary)] cursor-pointer"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] p-3.5 space-y-3">
+                <div className="text-[13px] font-medium text-[var(--text-primary)]">
+                  Add hackathon (optional)
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <Input
+                    placeholder="Hackathon name (e.g. Smart India Hackathon)"
+                    value={newHackName}
+                    onChange={(e) => setNewHackName(e.target.value)}
+                  />
+                  <Input
+                    placeholder="Role (e.g. ML Developer)"
+                    value={newHackRole}
+                    onChange={(e) => setNewHackRole(e.target.value)}
+                  />
+                  <Input
+                    placeholder="Year (e.g. 2026)"
+                    value={newHackYear}
+                    onChange={(e) => setNewHackYear(e.target.value)}
+                  />
+                  <Input
+                    placeholder="Result (e.g. Finalist)"
+                    value={newHackResult}
+                    onChange={(e) => setNewHackResult(e.target.value)}
+                  />
+                </div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={addHackathonEntry}
+                  disabled={!newHackName.trim()}
+                  leftIcon={<Plus className="h-3.5 w-3.5" />}
+                >
+                  Add Hackathon Entry
+                </Button>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* Contact Preferences */}
@@ -427,9 +671,11 @@ export function SettingsPage() {
 
             <label className="flex items-center justify-between gap-4 py-1 cursor-pointer">
               <div>
-                <div className="text-[14px] font-medium text-[var(--text-primary)]">Show phone</div>
+                <div className="text-[14px] font-medium text-[var(--text-primary)]">
+                  Allow direct Call via Connect
+                </div>
                 <div className="text-[12.5px] text-[var(--text-muted)]">
-                  Only visible when turned on and a phone number is provided.
+                  Enables Call action inside Connect when a valid phone number is saved.
                 </div>
               </div>
               <input
@@ -439,6 +685,25 @@ export function SettingsPage() {
                 className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--accent)] shrink-0"
               />
             </label>
+
+            {showPhone && (
+              <label className="flex items-center justify-between gap-4 py-1 cursor-pointer pl-3 border-l-2 border-[var(--border)]">
+                <div>
+                  <div className="text-[14px] font-medium text-[var(--text-primary)]">
+                    WhatsApp available on this number
+                  </div>
+                  <div className="text-[12.5px] text-[var(--text-muted)]">
+                    Also shows a direct WhatsApp button inside your Connect sheet.
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={whatsappAvailable}
+                  onChange={(e) => setWhatsappAvailable(e.target.checked)}
+                  className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--accent)] shrink-0"
+                />
+              </label>
+            )}
           </div>
         </section>
 

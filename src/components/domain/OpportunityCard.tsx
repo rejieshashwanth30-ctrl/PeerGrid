@@ -1,4 +1,4 @@
-import { Calendar, Clock, Users } from 'lucide-react';
+import { Calendar, Clock, Trophy, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { Opportunity } from '../../types/domain';
 import { formatShortDate } from '../../utils/date';
@@ -17,14 +17,25 @@ export function OpportunityCard({
   compact = false,
   actionLabel = 'View',
 }: OpportunityCardProps) {
+  const isInterested = opportunity.postKind === 'INTERESTED';
   const visibleSkills = opportunity.skills.slice(0, compact ? 3 : 4);
   const extraSkills = opportunity.skills.length - visibleSkills.length;
+  const hackathonCount = opportunity.createdBy.hackathonCount ?? 0;
 
   return (
     <article className="surface-card-interactive p-4 sm:p-5 flex flex-col justify-between gap-3.5 h-full">
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center rounded-full bg-[var(--surface-secondary)] border border-[var(--border)] px-2.5 py-0.5 text-[12px] font-medium text-[var(--text-secondary)]">
+      <div className="space-y-2.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span
+            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold ${
+              isInterested
+                ? 'bg-[var(--success-bg)] text-[var(--success)] border-[var(--success-border)]'
+                : 'bg-[var(--accent-subtle)] text-[var(--accent)] border-[var(--accent-border)]'
+            }`}
+          >
+            {isInterested ? 'Interested' : 'Invite'}
+          </span>
+          <span className="inline-flex items-center rounded-full bg-[var(--surface-secondary)] border border-[var(--border)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)]">
             {opportunity.type}
           </span>
           <DepartmentBadge
@@ -43,7 +54,9 @@ export function OpportunityCard({
         </h3>
 
         <div className="text-[13.5px]">
-          <span className="text-[var(--text-muted)]">Looking for: </span>
+          <span className="text-[var(--text-muted)]">
+            {isInterested ? 'Open to: ' : 'Looking for: '}
+          </span>
           <span className="font-medium text-[var(--text-primary)]">{opportunity.roleNeeded}</span>
         </div>
 
@@ -65,13 +78,26 @@ export function OpportunityCard({
             <Clock className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
             {opportunity.availability}
           </span>
-          <span className="inline-flex items-center gap-1.5">
-            <Users className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-            {opportunity.positionsAvailable} open
-          </span>
+          {isInterested ? (
+            hackathonCount > 0 ? (
+              <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)] font-medium">
+                <Trophy className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+                {hackathonCount} {hackathonCount === 1 ? 'Hackathon' : 'Hackathons'}
+              </span>
+            ) : (
+              <span>{opportunity.createdBy.name}</span>
+            )
+          ) : (
+            <span className="inline-flex items-center gap-1.5">
+              <Users className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
+              {opportunity.positionsAvailable} open
+            </span>
+          )}
           <span className="inline-flex items-center gap-1.5">
             <Calendar className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />
-            Expires {formatShortDate(opportunity.expiresAt)}
+            {isInterested
+              ? `Until ${formatShortDate(opportunity.expiresAt)}`
+              : `Expires ${formatShortDate(opportunity.expiresAt)}`}
           </span>
         </div>
 

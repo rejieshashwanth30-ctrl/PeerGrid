@@ -11,6 +11,7 @@ import { collabService } from '../services/collabService';
 import type {
   ContactRequestPayload,
   CreateOpportunityPayload,
+  HackathonExperience,
   InstitutionConfig,
   NotificationItemData,
   NotificationSubscription,
@@ -42,10 +43,14 @@ export interface OnboardingPayload {
   department: User['department'];
   year: User['year'];
   skills: string[];
+  tools?: string[];
   interestedIn: User['interestedIn'];
+  lookingFor?: User['lookingFor'];
   availability: User['availability'];
   phone?: string;
   showPhone?: boolean;
+  whatsappAvailable?: boolean;
+  hackathonExperience?: HackathonExperience;
 }
 
 interface AuthActionResult {
@@ -92,6 +97,7 @@ interface AppContextValue {
   createOpportunity: (payload: CreateOpportunityPayload) => Promise<Opportunity | null>;
   updateOpportunity: (id: string, patch: UpdateOpportunityPayload) => Promise<boolean>;
   closeOpportunity: (id: string) => Promise<boolean>;
+  deleteOpportunity: (id: string) => Promise<boolean>;
   toggleSaveOpportunity: (id: string) => Promise<void>;
   dismissOpportunity: (id: string) => void;
   undoDismissOpportunity: (id: string) => void;
@@ -652,8 +658,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           prev.some((o) => o.id === opportunity.id) ? prev : [opportunity, ...prev],
         );
         showToast({
-          title: 'Opportunity posted',
-          description: 'Students matching your requirements can now discover it.',
+          title: payload.postKind === 'INTERESTED' ? 'Interest posted' : 'Invite posted',
+          description:
+            payload.postKind === 'INTERESTED'
+              ? 'Creators with matching Invites have been notified.'
+              : 'Matching students across departments can now discover it.',
           variant: 'success',
         });
         return opportunity;
@@ -699,11 +708,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           setNotifications((prev) => [notification, ...prev]);
           setUnreadCount((c) => c + 1);
         }
-        showToast({ title: 'Opportunity closed', description: 'Moved to Expired / Closed tab.' });
+        showToast({ title: 'Post closed', description: 'Moved to Expired / Closed tab.' });
         return true;
       } catch (err) {
         showToast({
-          title: 'Could not close opportunity',
+          title: 'Could not close post',
+          description: mapOperationError((err as Error).message),
+          variant: 'warning',
+        });
+        return false;
+      }
+    },
+    [showToast],
+  );
+
+  const deleteOpportunity = useCallback(
+    async (id: string): Promise<boolean> => {
+      try {
+        await apiClient.deleteOpportunity(id);
+        setOpportunities((prev) => prev.filter((opp) => opp.id !== id));
+        showToast({ title: 'Post deleted' });
+        return true;
+      } catch (err) {
+        showToast({
+          title: 'Could not delete post',
           description: mapOperationError((err as Error).message),
           variant: 'warning',
         });
@@ -898,6 +926,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     createOpportunity,
     updateOpportunity,
     closeOpportunity,
+    deleteOpportunity,
     toggleSaveOpportunity,
     dismissOpportunity,
     undoDismissOpportunity,

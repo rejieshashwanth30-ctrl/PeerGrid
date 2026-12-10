@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { ContactModal } from '../components/domain/ContactModal';
+import { ConnectSheet } from '../components/domain/ConnectSheet';
 import { OpportunityDetail } from '../components/domain/OpportunityDetail';
+import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorState } from '../components/ui/ErrorState';
 import { ProfileSkeleton } from '../components/ui/Skeleton';
@@ -22,9 +23,12 @@ export function OpportunityDetailPage() {
     refreshData,
     toggleSaveOpportunity,
     dismissOpportunity,
+    deleteOpportunity,
   } = useApp();
   const navigate = useNavigate();
   const [contactOpen, setContactOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
 
   const cachedOpportunity = id ? collabService.getOpportunityById(opportunities, id) : undefined;
   const [fetchedOpportunity, setFetchedOpportunity] = useState<Opportunity | null>(null);
@@ -90,9 +94,9 @@ export function OpportunityDetailPage() {
   if (notFound || !opportunity) {
     return (
       <EmptyState
-        title="Opportunity not found"
-        description="This opportunity may have been closed or removed."
-        actionLabel="Browse Opportunities"
+        title="Post not found"
+        description="This post may have been closed or removed."
+        actionLabel="Browse Invites & Interested"
         onAction={() => navigate('/opportunities')}
       />
     );
@@ -109,7 +113,7 @@ export function OpportunityDetailPage() {
           className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
         >
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-          Back to Opportunities
+          Back to Invites &amp; Interested
         </Link>
       </div>
 
@@ -119,6 +123,7 @@ export function OpportunityDetailPage() {
         isSaved={isSaved}
         onContact={() => setContactOpen(true)}
         onToggleSave={() => toggleSaveOpportunity(opportunity.id)}
+        onDelete={isOwner ? () => setConfirmDeleteOpen(true) : undefined}
         onNotInterested={
           !isOwner
             ? () => {
@@ -129,11 +134,32 @@ export function OpportunityDetailPage() {
         }
       />
 
-      <ContactModal
+      <ConnectSheet
         open={contactOpen}
         onClose={() => setContactOpen(false)}
         target={opportunity.createdBy}
         opportunity={opportunity}
+      />
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        onClose={() => {
+          if (!deleting) setConfirmDeleteOpen(false);
+        }}
+        onConfirm={async () => {
+          if (deleting) return;
+          setDeleting(true);
+          const ok = await deleteOpportunity(opportunity.id);
+          setDeleting(false);
+          setConfirmDeleteOpen(false);
+          if (ok) {
+            navigate('/my-posts', { replace: true });
+          }
+        }}
+        title="Delete post permanently?"
+        message="This permanently removes your post from PeerGrid and cannot be undone."
+        confirmLabel={deleting ? 'Deleting...' : 'Delete Post'}
+        destructive
       />
     </div>
   );

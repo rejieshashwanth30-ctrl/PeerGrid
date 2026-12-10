@@ -6,12 +6,13 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
 import { Select } from '../components/ui/Select';
 import { ProfileSkeleton } from '../components/ui/Skeleton';
-import { AVAILABILITY_OPTIONS, INTEREST_OPTIONS } from '../config/institution';
+import { AVAILABILITY_OPTIONS, INTEREST_OPTIONS, LOOKING_FOR_OPTIONS } from '../config/institution';
 import { useApp } from '../context/AppContext';
 import type {
   AvailabilityStatus,
   DepartmentCode,
   InterestCategory,
+  LookingForKind,
   YearOfStudy,
 } from '../types/domain';
 
@@ -22,9 +23,13 @@ interface OnboardingDraft {
   year: string;
   phone: string;
   showPhone: boolean;
+  whatsappAvailable: boolean;
   skills: string[];
   interestedIn: InterestCategory[];
+  lookingFor: LookingForKind;
   availability: AvailabilityStatus;
+  hackathonParticipated: boolean;
+  hackathonCount: number;
 }
 
 function getDraftKey(userId: string): string {
@@ -69,6 +74,9 @@ export function OnboardingPage() {
   );
   const [phone, setPhone] = useState(initialDraft?.phone ?? currentUser?.phone ?? '');
   const [showPhone, setShowPhone] = useState(initialDraft?.showPhone ?? false);
+  const [whatsappAvailable, setWhatsappAvailable] = useState(
+    initialDraft?.whatsappAvailable ?? false,
+  );
   const [skills, setSkills] = useState<string[]>(
     initialDraft?.skills ?? currentUser?.skills ?? [],
   );
@@ -76,8 +84,17 @@ export function OnboardingPage() {
   const [interestedIn, setInterestedIn] = useState<InterestCategory[]>(
     initialDraft?.interestedIn ?? currentUser?.interestedIn ?? [],
   );
+  const [lookingFor, setLookingFor] = useState<LookingForKind>(
+    initialDraft?.lookingFor ?? currentUser?.lookingFor ?? 'Both',
+  );
   const [availability, setAvailability] = useState<AvailabilityStatus>(
     initialDraft?.availability ?? currentUser?.availability ?? 'Available',
+  );
+  const [hackathonParticipated, setHackathonParticipated] = useState<boolean>(
+    initialDraft?.hackathonParticipated ?? false,
+  );
+  const [hackathonCount, setHackathonCount] = useState<number>(
+    initialDraft?.hackathonCount ?? 0,
   );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -105,15 +122,34 @@ export function OnboardingPage() {
         year,
         phone,
         showPhone,
+        whatsappAvailable,
         skills,
         interestedIn,
+        lookingFor,
         availability,
+        hackathonParticipated,
+        hackathonCount,
       };
       sessionStorage.setItem(getDraftKey(currentUser.id), JSON.stringify(draft));
     } catch {
       // Ignore storage errors
     }
-  }, [currentUser, step, name, department, year, phone, showPhone, skills, interestedIn, availability]);
+  }, [
+    currentUser,
+    step,
+    name,
+    department,
+    year,
+    phone,
+    showPhone,
+    whatsappAvailable,
+    skills,
+    interestedIn,
+    lookingFor,
+    availability,
+    hackathonParticipated,
+    hackathonCount,
+  ]);
 
   if (authChecking) {
     return (
@@ -184,9 +220,16 @@ export function OnboardingPage() {
       year: year as YearOfStudy,
       skills,
       interestedIn,
+      lookingFor,
       availability,
       phone: phone.trim() || undefined,
       showPhone,
+      whatsappAvailable: Boolean(showPhone && whatsappAvailable),
+      hackathonExperience: {
+        participated: hackathonParticipated,
+        count: hackathonParticipated ? Math.max(1, hackathonCount || 1) : 0,
+        entries: [],
+      },
     });
 
     setSubmitting(false);
@@ -317,15 +360,28 @@ export function OnboardingPage() {
               />
 
               {phone.trim() && (
-                <label className="flex items-center gap-2.5 text-[13.5px] text-[var(--text-secondary)] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={showPhone}
-                    onChange={(e) => setShowPhone(e.target.checked)}
-                    className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--accent)]"
-                  />
-                  <span>Allow other students to view my phone number</span>
-                </label>
+                <div className="space-y-2.5">
+                  <label className="flex items-center gap-2.5 text-[13.5px] text-[var(--text-secondary)] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={showPhone}
+                      onChange={(e) => setShowPhone(e.target.checked)}
+                      className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--accent)]"
+                    />
+                    <span>Allow authenticated students to connect via Call</span>
+                  </label>
+                  {showPhone && (
+                    <label className="flex items-center gap-2.5 text-[13.5px] text-[var(--text-secondary)] cursor-pointer pl-6">
+                      <input
+                        type="checkbox"
+                        checked={whatsappAvailable}
+                        onChange={(e) => setWhatsappAvailable(e.target.checked)}
+                        className="h-4 w-4 rounded border-[var(--border-strong)] accent-[var(--accent)]"
+                      />
+                      <span>WhatsApp is available on this number</span>
+                    </label>
+                  )}
+                </div>
               )}
 
               {error && <p className="text-[13px] text-[var(--danger)]">{error}</p>}
@@ -413,13 +469,71 @@ export function OnboardingPage() {
                 </div>
               </div>
 
-              <div className="max-w-xs">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <Select
                   label="Availability"
                   value={availability}
                   onChange={(e) => setAvailability(e.target.value as AvailabilityStatus)}
                   options={AVAILABILITY_OPTIONS.map((a) => ({ value: a, label: a }))}
                 />
+
+                <Select
+                  label="Looking for"
+                  value={lookingFor}
+                  onChange={(e) => setLookingFor(e.target.value as LookingForKind)}
+                  options={LOOKING_FOR_OPTIONS.map((l) => ({ value: l, label: l }))}
+                />
+              </div>
+
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] p-3.5 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[13.5px] font-medium text-[var(--text-primary)]">
+                    Participated in hackathons?
+                  </span>
+                  <div className="inline-flex rounded-lg border border-[var(--border)] bg-[var(--surface)] p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setHackathonParticipated(false)}
+                      className={`px-3 py-1 rounded-md text-[12.5px] font-medium cursor-pointer ${
+                        !hackathonParticipated
+                          ? 'bg-[var(--accent)] text-white'
+                          : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      No
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setHackathonParticipated(true);
+                        if (hackathonCount === 0) setHackathonCount(1);
+                      }}
+                      className={`px-3 py-1 rounded-md text-[12.5px] font-medium cursor-pointer ${
+                        hackathonParticipated
+                          ? 'bg-[var(--accent)] text-white'
+                          : 'text-[var(--text-secondary)]'
+                      }`}
+                    >
+                      Yes
+                    </button>
+                  </div>
+                </div>
+
+                {hackathonParticipated && (
+                  <div className="max-w-xs">
+                    <Input
+                      label="Number of hackathons"
+                      type="number"
+                      min={1}
+                      max={99}
+                      value={String(hackathonCount || 1)}
+                      onChange={(e) =>
+                        setHackathonCount(Math.max(1, Math.min(99, Number(e.target.value) || 1)))
+                      }
+                      hint="You can add event names & roles anytime in Settings."
+                    />
+                  </div>
+                )}
               </div>
 
               {error && <p className="text-[13px] text-[var(--danger)]">{error}</p>}

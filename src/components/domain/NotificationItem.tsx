@@ -28,6 +28,11 @@ const ICON_BY_TYPE: Record<
     bg: 'bg-[var(--accent-subtle)]',
     color: 'text-[var(--accent)]',
   },
+  interested_match: {
+    icon: UserCheck,
+    bg: 'bg-[var(--accent-subtle)]',
+    color: 'text-[var(--accent)]',
+  },
   opportunity_interest: {
     icon: UserCheck,
     bg: 'bg-[var(--success-bg)]',
