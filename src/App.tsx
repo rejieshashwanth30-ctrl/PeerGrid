@@ -8,6 +8,7 @@ import { AppProvider, useApp } from './context/AppContext';
 import { PwaProvider } from './context/PwaContext';
 import { ThemeProvider } from './context/ThemeContext';
 import { CreateOpportunityPage } from './pages/CreateOpportunityPage';
+import { CreateTeamPage } from './pages/CreateTeamPage';
 import { DiscoverPage } from './pages/DiscoverPage';
 import { HelpPage } from './pages/HelpPage';
 import { HomePage } from './pages/HomePage';
@@ -20,6 +21,8 @@ import { OpportunityDetailPage } from './pages/OpportunityDetailPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { SignupPage } from './pages/SignupPage';
 import { StudentProfilePage } from './pages/StudentProfilePage';
+import { TeamDetailPage } from './pages/TeamDetailPage';
+import { TeamsPage } from './pages/TeamsPage';
 
 function ProtectedShell() {
   const { authChecking, isAuthenticated, currentUser, profileSyncStatus, retryProfileSync } = useApp();
@@ -76,6 +79,10 @@ function AppRoutes() {
         <Route element={<ProtectedShell />}>
           <Route path="/" element={<HomePage />} />
           <Route path="/discover" element={<DiscoverPage />} />
+          <Route path="/teams" element={<TeamsPage />} />
+          <Route path="/teams/new" element={<CreateTeamPage />} />
+          <Route path="/teams/:teamId" element={<TeamDetailPage />} />
+          <Route path="/teams/:teamId/edit" element={<CreateTeamPage />} />
           <Route path="/students/:id" element={<StudentProfilePage />} />
           <Route path="/opportunities" element={<OpportunitiesPage />} />
           <Route path="/opportunities/new" element={<CreateOpportunityPage />} />

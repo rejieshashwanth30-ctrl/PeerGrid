@@ -89,6 +89,69 @@ export async function ensureSchema(): Promise<void> {
       PRIMARY KEY (user_id, opportunity_id)
     );
 
+    -- Team Formation tables
+    CREATE TABLE IF NOT EXISTS teams (
+      id TEXT PRIMARY KEY,
+      institution_id TEXT NOT NULL REFERENCES institutions(id) ON DELETE CASCADE,
+      creator_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      building TEXT NOT NULL,
+      description TEXT NOT NULL,
+      category TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'DRAFT'
+        CHECK (status IN ('DRAFT', 'OPEN', 'FULL', 'CLOSED')),
+      creator_role_id TEXT,
+      deadline TIMESTAMPTZ,
+      start_date TIMESTAMPTZ,
+      expected_duration TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      published_at TIMESTAMPTZ
+    );
+
+    CREATE TABLE IF NOT EXISTS team_roles (
+      id TEXT PRIMARY KEY,
+      team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      required_count INTEGER NOT NULL CHECK (required_count >= 1 AND required_count <= 25),
+      filled_count INTEGER NOT NULL DEFAULT 0 CHECK (filled_count >= 0 AND filled_count <= required_count),
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS team_members (
+      id TEXT PRIMARY KEY,
+      team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role_id TEXT NOT NULL REFERENCES team_roles(id) ON DELETE CASCADE,
+      is_creator BOOLEAN NOT NULL DEFAULT FALSE,
+      joined_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      UNIQUE (team_id, user_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS team_join_requests (
+      id TEXT PRIMARY KEY,
+      team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      role_id TEXT NOT NULL REFERENCES team_roles(id) ON DELETE CASCADE,
+      message TEXT,
+      status TEXT NOT NULL DEFAULT 'PENDING'
+        CHECK (status IN ('PENDING', 'ACCEPTED', 'REJECTED', 'CANCELLED', 'CLOSED_TEAM_FULL', 'CLOSED_BY_CREATOR')),
+      rejection_reason TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      responded_at TIMESTAMPTZ
+    );
+
+    CREATE TABLE IF NOT EXISTS team_audit_logs (
+      id TEXT PRIMARY KEY,
+      team_id TEXT NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+      actor_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      action TEXT NOT NULL,
+      details JSONB NOT NULL DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+
     CREATE TABLE IF NOT EXISTS notifications (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -99,8 +162,11 @@ export async function ensureSchema(): Promise<void> {
       read BOOLEAN NOT NULL DEFAULT FALSE,
       action_url TEXT,
       related_opportunity_id TEXT,
-      related_student_id TEXT
+      related_student_id TEXT,
+      related_team_id TEXT REFERENCES teams(id) ON DELETE CASCADE
     );
+
+    ALTER TABLE notifications ADD COLUMN IF NOT EXISTS related_team_id TEXT REFERENCES teams(id) ON DELETE CASCADE;
 
     CREATE TABLE IF NOT EXISTS notification_subscriptions (
       id TEXT PRIMARY KEY,
@@ -168,6 +234,38 @@ export async function ensureSchema(): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_opportunities_skills_gin
       ON opportunities USING GIN (skills);
 
+    -- Team Formation indexes & unique constraints
+    CREATE INDEX IF NOT EXISTS idx_teams_status_created
+      ON teams (status, created_at DESC);
+
+    CREATE INDEX IF NOT EXISTS idx_teams_creator
+      ON teams (creator_id, created_at DESC);
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_team_roles_unique_name
+      ON team_roles (team_id, LOWER(name));
+
+    CREATE INDEX IF NOT EXISTS idx_team_roles_team
+      ON team_roles (team_id);
+
+    CREATE INDEX IF NOT EXISTS idx_team_members_team
+      ON team_members (team_id);
+
+    CREATE INDEX IF NOT EXISTS idx_team_members_user
+      ON team_members (user_id);
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_team_join_requests_pending
+      ON team_join_requests (team_id, user_id)
+      WHERE status = 'PENDING';
+
+    CREATE INDEX IF NOT EXISTS idx_team_join_requests_team_status
+      ON team_join_requests (team_id, status, created_at DESC);
+
+    CREATE INDEX IF NOT EXISTS idx_team_join_requests_user
+      ON team_join_requests (user_id, created_at DESC);
+
+    CREATE INDEX IF NOT EXISTS idx_team_audit_team
+      ON team_audit_logs (team_id, created_at DESC);
+
     CREATE INDEX IF NOT EXISTS idx_notifications_user_created
       ON notifications (user_id, created_at DESC);
 
@@ -189,6 +287,11 @@ export async function ensureSchema(): Promise<void> {
       ON notifications (user_id, related_opportunity_id, type)
       WHERE related_opportunity_id IS NOT NULL
         AND type IN ('new_matching_opportunity', 'interested_match', 'opportunity_closed', 'opportunity_expiring_soon');
+
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_notifications_team_dedup
+      ON notifications (user_id, related_team_id, type)
+      WHERE related_team_id IS NOT NULL
+        AND type IN ('TEAM_CREATED', 'TEAM_FULL', 'TEAM_CLOSED');
 
     CREATE INDEX IF NOT EXISTS idx_contact_requests_dedup
       ON contact_requests (sender_id, recipient_student_id, opportunity_id, created_at DESC);

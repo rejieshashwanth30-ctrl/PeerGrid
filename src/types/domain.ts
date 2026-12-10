@@ -50,7 +50,32 @@ export type NotificationType =
   | 'contact_request'
   | 'opportunity_expiring_soon'
   | 'opportunity_closed'
-  | 'system_notification';
+  | 'system_notification'
+  | 'TEAM_CREATED'
+  | 'TEAM_JOIN_REQUEST'
+  | 'TEAM_REQUEST_ACCEPTED'
+  | 'TEAM_REQUEST_REJECTED'
+  | 'TEAM_FULL'
+  | 'TEAM_CLOSED';
+
+export type TeamStatus = 'DRAFT' | 'OPEN' | 'FULL' | 'CLOSED';
+
+export type TeamCategory =
+  | 'Hackathon'
+  | 'Project'
+  | 'Research'
+  | 'Competition'
+  | 'Startup'
+  | 'Academic'
+  | 'Other';
+
+export type TeamJoinRequestStatus =
+  | 'PENDING'
+  | 'ACCEPTED'
+  | 'REJECTED'
+  | 'CANCELLED'
+  | 'CLOSED_TEAM_FULL'
+  | 'CLOSED_BY_CREATOR';
 
 export type ConnectionStatus = 'PENDING' | 'ACCEPTED' | 'DECLINED';
 
@@ -169,6 +194,7 @@ export interface NotificationItemData {
   actionUrl?: string;
   relatedOpportunityId?: string;
   relatedStudentId?: string;
+  relatedTeamId?: string;
 }
 
 export interface NotificationSubscription {
@@ -258,4 +284,116 @@ export interface ContactRequestPayload {
   opportunityId?: string;
   channel: 'email' | 'phone' | 'whatsapp' | 'in_app';
   message: string;
+}
+
+export interface TeamRole {
+  id: string;
+  teamId: string;
+  name: string;
+  requiredCount: number;
+  filledCount: number;
+  openCount: number;
+  createdAt: string;
+}
+
+export interface TeamCreatorSummary {
+  id: string;
+  name: string;
+  department: DepartmentCode;
+  year: YearOfStudy;
+}
+
+export interface TeamMember {
+  id: string;
+  teamId: string;
+  userId: string;
+  roleId: string;
+  roleName: string;
+  isCreator: boolean;
+  name: string;
+  department: DepartmentCode;
+  year: YearOfStudy;
+  availability: AvailabilityStatus;
+  joinedAt: string;
+}
+
+export interface TeamJoinRequest {
+  id: string;
+  teamId: string;
+  teamName?: string;
+  teamCategory?: TeamCategory;
+  teamStatus?: TeamStatus;
+  userId: string;
+  roleId: string;
+  roleName: string;
+  message?: string;
+  status: TeamJoinRequestStatus;
+  rejectionReason?: string;
+  createdAt: string;
+  respondedAt?: string;
+  applicant?: {
+    id: string;
+    name: string;
+    department: DepartmentCode;
+    year: YearOfStudy;
+    skills: string[];
+    availability: AvailabilityStatus;
+    hackathonCount: number;
+  };
+}
+
+export interface Team {
+  id: string;
+  institutionId: string;
+  creatorId: string;
+  creator: TeamCreatorSummary;
+  name: string;
+  building: string;
+  description: string;
+  category: TeamCategory;
+  status: TeamStatus;
+  creatorRoleId?: string;
+  deadline?: string;
+  startDate?: string;
+  expectedDuration?: string;
+  roles: TeamRole[];
+  members?: TeamMember[];
+  totalRequired: number;
+  totalFilled: number;
+  pendingRequestsCount?: number;
+  myJoinRequest?: TeamJoinRequest | null;
+  amIMember?: boolean;
+  createdAt: string;
+  updatedAt: string;
+  publishedAt?: string;
+}
+
+export interface CreateTeamRoleInput {
+  id?: string;
+  name: string;
+  requiredCount: number;
+}
+
+export interface CreateTeamPayload {
+  name: string;
+  building: string;
+  description: string;
+  category: TeamCategory;
+  roles: CreateTeamRoleInput[];
+  creatorRoleName?: string;
+  deadline?: string;
+  startDate?: string;
+  expectedDuration?: string;
+  publishNow?: boolean;
+}
+
+export interface UpdateTeamPayload {
+  name?: string;
+  building?: string;
+  description?: string;
+  category?: TeamCategory;
+  roles?: CreateTeamRoleInput[];
+  deadline?: string | null;
+  startDate?: string | null;
+  expectedDuration?: string | null;
 }

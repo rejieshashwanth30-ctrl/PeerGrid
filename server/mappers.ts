@@ -102,6 +102,7 @@ export interface NotificationRow {
   action_url: string | null;
   related_opportunity_id: string | null;
   related_student_id: string | null;
+  related_team_id: string | null;
 }
 
 export interface PublicStudentRow {
@@ -279,5 +280,6 @@ export function mapNotification(row: NotificationRow): NotificationItemData {
     actionUrl: row.action_url ?? undefined,
     relatedOpportunityId: row.related_opportunity_id ?? undefined,
     relatedStudentId: row.related_student_id ?? undefined,
+    relatedTeamId: row.related_team_id ?? undefined,
   };
 }

@@ -7,6 +7,7 @@ import {
   Home,
   Settings,
   User,
+  UsersRound,
 } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 import { useApp } from '../../context/AppContext';
@@ -14,6 +15,7 @@ import { useApp } from '../../context/AppContext';
 const PRIMARY_LINKS = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/discover', label: 'Discover', icon: Compass },
+  { to: '/teams', label: 'Teams', icon: UsersRound },
   { to: '/opportunities', label: 'Invites & Interested', icon: Briefcase },
   { to: '/my-posts', label: 'My Posts', icon: FileText },
   { to: '/notifications', label: 'Notifications', icon: Bell, showBadge: true },

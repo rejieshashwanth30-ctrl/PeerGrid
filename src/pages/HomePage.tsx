@@ -16,6 +16,7 @@ import {
 import { Link, useNavigate } from 'react-router-dom';
 import { CreatePostSheet } from '../components/domain/CreatePostSheet';
 import { OpportunityCard } from '../components/domain/OpportunityCard';
+import { TeamCard } from '../components/domain/TeamCard';
 import { WebPushPrompt } from '../components/domain/WebPushPrompt';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -71,6 +72,7 @@ export function HomePage() {
   const {
     currentUser,
     opportunities,
+    teams,
     dismissedOpportunityIds,
     isLoadingData,
     dataError,
@@ -108,6 +110,14 @@ export function HomePage() {
     return collabService.filterOpportunities(interested, { sort: 'newest' }, currentUser).slice(0, 4);
   }, [activeOpportunities, currentUser]);
 
+  const openTeams = useMemo(
+    () =>
+      teams
+        .filter((team) => team.status === 'OPEN' || team.status === 'FULL')
+        .slice(0, 4),
+    [teams],
+  );
+
   if (isLoadingData && opportunities.length === 0 && !currentUser) {
     return <HomeSkeleton />;
   }
@@ -122,15 +132,27 @@ export function HomePage() {
           </h1>
         </div>
 
-        <Button
-          variant="primary"
-          size="md"
-          onClick={() => setPostSheetOpen(true)}
-          leftIcon={<Plus className="h-4 w-4" />}
-          className="shrink-0 w-full sm:w-auto"
-        >
-          Create Invite / Interest
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0 w-full sm:w-auto">
+          <Link to="/teams/new" className="flex-1 sm:flex-initial">
+            <Button
+              variant="primary"
+              size="md"
+              leftIcon={<Plus className="h-4 w-4" />}
+              className="w-full sm:w-auto"
+            >
+              Create a Team
+            </Button>
+          </Link>
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() => setPostSheetOpen(true)}
+            leftIcon={<Plus className="h-4 w-4" />}
+            className="flex-1 sm:flex-initial"
+          >
+            Create Post
+          </Button>
+        </div>
       </header>
 
       <WebPushPrompt />
@@ -217,7 +239,48 @@ export function HomePage() {
         </section>
       </RevealSection>
 
-      {/* 2. New Invites */}
+      {/* 2. Open Teams */}
+      <RevealSection delayMs={30}>
+        <section aria-labelledby="open-teams-heading" className="space-y-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2
+              id="open-teams-heading"
+              className="text-[12.5px] font-semibold uppercase tracking-wider text-[var(--text-muted)]"
+            >
+              Open Teams
+            </h2>
+            <Link
+              to="/teams"
+              className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent)] hover:underline shrink-0"
+            >
+              Explore teams
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </Link>
+          </div>
+
+          {openTeams.length > 0 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {openTeams.map((team) => (
+                <TeamCard
+                  key={team.id}
+                  team={team}
+                  isMine={currentUser?.id === team.creatorId}
+                />
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={<Users className="h-5 w-5" />}
+              title="No open teams yet."
+              description="Define roles and member counts to start recruiting your team across SKCET."
+              actionLabel="Create a Team"
+              onAction={() => navigate('/teams/new')}
+            />
+          )}
+        </section>
+      </RevealSection>
+
+      {/* 3. New Invites */}
       <RevealSection delayMs={40}>
         <section aria-labelledby="new-invites-heading" className="space-y-3.5">
           <div className="flex items-center justify-between gap-2">

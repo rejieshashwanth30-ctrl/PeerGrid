@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Briefcase, Handshake, Sparkles, Users } from 'lucide-react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Briefcase, Handshake, Plus, Sparkles, Users, UsersRound } from 'lucide-react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ConnectSheet } from '../components/domain/ConnectSheet';
 import { FilterBar } from '../components/domain/FilterBar';
 import { FilterDrawer } from '../components/domain/FilterDrawer';
@@ -8,6 +8,7 @@ import { OpportunityCard } from '../components/domain/OpportunityCard';
 import { SearchBar } from '../components/domain/SearchBar';
 import { SkillTag } from '../components/domain/SkillTag';
 import { StudentCard } from '../components/domain/StudentCard';
+import { TeamCard } from '../components/domain/TeamCard';
 import { Button } from '../components/ui/Button';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorState } from '../components/ui/ErrorState';
@@ -18,6 +19,7 @@ import {
   INTEREST_OPTIONS,
   OPPORTUNITY_AVAILABILITY_OPTIONS,
   OPPORTUNITY_TYPE_OPTIONS,
+  TEAM_CATEGORY_OPTIONS,
 } from '../config/institution';
 import { useApp } from '../context/AppContext';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
@@ -31,21 +33,29 @@ import type {
   OpportunitySort,
   OpportunityType,
   Student,
+  Team,
   YearOfStudy,
 } from '../types/domain';
 
-type DiscoverTab = 'students' | 'invites' | 'interested';
+type DiscoverTab = 'students' | 'teams' | 'invites' | 'interested';
 const STUDENTS_LIMIT = 18;
 const POSTS_LIMIT = 12;
+const TEAMS_LIMIT = 12;
 
 export function DiscoverPage() {
-  const { institution, dismissedOpportunityIds } = useApp();
+  const { currentUser, institution, dismissedOpportunityIds } = useApp();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
 
   const rawTab = (searchParams.get('tab') || '').toLowerCase();
   const activeTab: DiscoverTab =
-    rawTab === 'invites' ? 'invites' : rawTab === 'interested' ? 'interested' : 'students';
+    rawTab === 'teams'
+      ? 'teams'
+      : rawTab === 'invites'
+        ? 'invites'
+        : rawTab === 'interested'
+          ? 'interested'
+          : 'students';
 
   const setActiveTab = (tab: DiscoverTab) => {
     const next = new URLSearchParams(searchParams);
@@ -99,12 +109,26 @@ export function DiscoverPage() {
   const [postsPage, setPostsPage] = useState(1);
   const [postsHasMore, setPostsHasMore] = useState(false);
 
+  // Team filters & results
+  const [teamCategory, setTeamCategory] = useState<string>('All');
+  const [teamStatus, setTeamStatus] = useState<string>('All');
+  const [teams, setTeams] = useState<Team[]>([]);
+  const [teamsTotal, setTeamsTotal] = useState(0);
+  const [teamsPage, setTeamsPage] = useState(1);
+  const [teamsHasMore, setTeamsHasMore] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
   const activeFilterCount = useMemo(() => {
+    if (activeTab === 'teams') {
+      let count = 0;
+      if (teamCategory !== 'All') count++;
+      if (teamStatus !== 'All') count++;
+      return count;
+    }
     let count = 0;
     if (department !== 'All') count++;
     if (year !== 'All') count++;
@@ -127,6 +151,8 @@ export function DiscoverPage() {
     postAvailability,
     postType,
     selectedSkill,
+    teamCategory,
+    teamStatus,
     year,
   ]);
 
@@ -140,6 +166,8 @@ export function DiscoverPage() {
     setMinHackathons(0);
     setPostType('All');
     setPostAvailability('All');
+    setTeamCategory('All');
+    setTeamStatus('All');
     setSort('newest');
   };
 
@@ -170,6 +198,32 @@ export function DiscoverPage() {
           setStudentsTotal(res.total);
           setStudentsHasMore(res.hasMore);
           setStudentsPage(res.page);
+        })
+        .catch((err) => {
+          if (err instanceof DOMException && err.name === 'AbortError') return;
+          setFetchError("We're having trouble loading this right now. Please try again.");
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) setLoading(false);
+        });
+    } else if (activeTab === 'teams') {
+      setTeamsPage(1);
+      apiClient
+        .getTeams(
+          {
+            q: debouncedSearch.trim(),
+            category: teamCategory,
+            status: teamStatus,
+            page: 1,
+            limit: TEAMS_LIMIT,
+          },
+          controller.signal,
+        )
+        .then((res) => {
+          setTeams(res.teams);
+          setTeamsTotal(res.total);
+          setTeamsHasMore(res.hasMore);
+          setTeamsPage(res.page);
         })
         .catch((err) => {
           if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -226,6 +280,8 @@ export function DiscoverPage() {
     reloadNonce,
     selectedSkill,
     sort,
+    teamCategory,
+    teamStatus,
     year,
   ]);
 
@@ -255,6 +311,29 @@ export function DiscoverPage() {
         setStudentsPage(res.page);
       } catch {
         setFetchError("We're having trouble loading more students right now.");
+      } finally {
+        setLoadingMore(false);
+      }
+    } else if (activeTab === 'teams') {
+      if (!teamsHasMore) return;
+      setLoadingMore(true);
+      try {
+        const res = await apiClient.getTeams({
+          q: debouncedSearch.trim(),
+          category: teamCategory,
+          status: teamStatus,
+          page: teamsPage + 1,
+          limit: TEAMS_LIMIT,
+        });
+        setTeams((prev) => {
+          const seen = new Set(prev.map((t) => t.id));
+          return [...prev, ...res.teams.filter((t) => !seen.has(t.id))];
+        });
+        setTeamsTotal(res.total);
+        setTeamsHasMore(res.hasMore);
+        setTeamsPage(res.page);
+      } catch {
+        setFetchError("We're having trouble loading more teams right now.");
       } finally {
         setLoadingMore(false);
       }
@@ -303,6 +382,10 @@ export function DiscoverPage() {
     sort,
     studentsHasMore,
     studentsPage,
+    teamCategory,
+    teamStatus,
+    teamsHasMore,
+    teamsPage,
     year,
   ]);
 
@@ -432,7 +515,7 @@ export function DiscoverPage() {
 
       {/* Mobile-first Segmented Control */}
       <div
-        className="grid grid-cols-3 gap-1.5 p-1 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] max-w-md"
+        className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] max-w-xl"
         role="tablist"
         aria-label="Discover mode"
       >
@@ -449,6 +532,21 @@ export function DiscoverPage() {
         >
           <Users className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Students</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'teams'}
+          onClick={() => setActiveTab('teams')}
+          className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer ${
+            activeTab === 'teams'
+              ? 'bg-[var(--surface)] text-[var(--accent)] border border-[var(--border)] shadow-xs'
+              : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          <UsersRound className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Teams</span>
         </button>
 
         <button
@@ -489,7 +587,9 @@ export function DiscoverPage() {
           placeholder={
             activeTab === 'students'
               ? 'Search students by name, skill or department'
-              : `Search ${activeTab === 'invites' ? 'Invites' : 'Interested posts'} by title, skill or department`
+              : activeTab === 'teams'
+                ? 'Search teams by name, role or topic'
+                : `Search ${activeTab === 'invites' ? 'Invites' : 'Interested posts'} by title, skill or department`
           }
           ariaLabel="Search discovery results"
         />
@@ -503,6 +603,12 @@ export function DiscoverPage() {
               <span className="text-[13px] font-medium text-[var(--text-muted)] shrink-0">
                 {studentsTotal} {studentsTotal === 1 ? 'student' : 'students'}
               </span>
+            ) : activeTab === 'teams' ? (
+              <Link to="/teams/new" className="shrink-0">
+                <Button size="sm" leftIcon={<Plus className="h-3.5 w-3.5" />}>
+                  Create a Team
+                </Button>
+              </Link>
             ) : (
               <div className="w-36 sm:w-40">
                 <Select
@@ -519,22 +625,49 @@ export function DiscoverPage() {
             )
           }
         >
-          {activeTab === 'students' ? studentFilterFields : postFilterFields}
+          {activeTab === 'students' ? (
+            studentFilterFields
+          ) : activeTab === 'teams' ? (
+            <>
+              <Select
+                label="Category"
+                value={teamCategory}
+                onChange={(e) => setTeamCategory(e.target.value)}
+                options={[
+                  { value: 'All', label: 'All Categories' },
+                  ...TEAM_CATEGORY_OPTIONS.map((c) => ({ value: c, label: c })),
+                ]}
+              />
+              <Select
+                label="Status"
+                value={teamStatus}
+                onChange={(e) => setTeamStatus(e.target.value)}
+                options={[
+                  { value: 'All', label: 'Open & Full' },
+                  { value: 'OPEN', label: 'Open Only' },
+                  { value: 'FULL', label: 'Full Teams' },
+                ]}
+              />
+            </>
+          ) : (
+            postFilterFields
+          )}
         </FilterBar>
 
-        {/* Quick skill chips */}
-        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-          {(['All', 'AI/ML', 'Flutter', 'Python', 'React', 'UI/UX', 'IoT', 'Robotics'] as const).map(
-            (skill) => (
-              <SkillTag
-                key={skill}
-                label={skill === 'All' ? 'All Skills' : skill}
-                selected={selectedSkill === skill}
-                onClick={() => setSelectedSkill(selectedSkill === skill ? 'All' : skill)}
-              />
-            ),
-          )}
-        </div>
+        {activeTab !== 'teams' && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+            {(['All', 'AI/ML', 'Flutter', 'Python', 'React', 'UI/UX', 'IoT', 'Robotics'] as const).map(
+              (skill) => (
+                <SkillTag
+                  key={skill}
+                  label={skill === 'All' ? 'All Skills' : skill}
+                  selected={selectedSkill === skill}
+                  onClick={() => setSelectedSkill(selectedSkill === skill ? 'All' : skill)}
+                />
+              ),
+            )}
+          </div>
+        )}
       </div>
 
       {activeTab === 'students' ? (
@@ -586,6 +719,56 @@ export function DiscoverPage() {
             icon={<Users className="h-5 w-5" />}
             title="No students found."
             description="Students from SKCET who complete their profile will appear here."
+          />
+        )
+      ) : activeTab === 'teams' ? (
+        loading && teams.length === 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <CardSkeleton />
+            <CardSkeleton />
+          </div>
+        ) : fetchError && teams.length === 0 ? (
+          <ErrorState onRetry={() => setReloadNonce((n) => n + 1)} />
+        ) : teams.length > 0 ? (
+          <div className="space-y-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {teams.map((team) => (
+                <TeamCard
+                  key={team.id}
+                  team={team}
+                  isMine={currentUser?.id === team.creatorId}
+                />
+              ))}
+            </div>
+
+            {teamsHasMore && (
+              <div className="flex justify-center pt-1">
+                <Button
+                  variant="secondary"
+                  size="md"
+                  onClick={handleLoadMore}
+                  disabled={loadingMore}
+                >
+                  {loadingMore ? 'Loading...' : `Load more teams (${teams.length} of ${teamsTotal})`}
+                </Button>
+              </div>
+            )}
+          </div>
+        ) : activeFilterCount > 0 || debouncedSearch.trim() ? (
+          <EmptyState
+            icon={<UsersRound className="h-5 w-5" />}
+            title="No teams match your filters."
+            description="Try adjusting your category, status, or search query."
+            actionLabel="Reset Filters"
+            onAction={resetFilters}
+          />
+        ) : (
+          <EmptyState
+            icon={<UsersRound className="h-5 w-5" />}
+            title="No active teams yet."
+            description="Create a team and define the roles you need to get started."
+            actionLabel="Create a Team"
+            onAction={() => navigate('/teams/new')}
           />
         )
       ) : loading && visiblePosts.length === 0 ? (
@@ -644,9 +827,41 @@ export function DiscoverPage() {
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         onReset={resetFilters}
-        title={activeTab === 'students' ? 'Filter Students' : 'Filter Posts'}
+        title={
+          activeTab === 'students'
+            ? 'Filter Students'
+            : activeTab === 'teams'
+              ? 'Filter Teams'
+              : 'Filter Posts'
+        }
       >
-        {activeTab === 'students' ? studentFilterFields : postFilterFields}
+        {activeTab === 'students' ? (
+          studentFilterFields
+        ) : activeTab === 'teams' ? (
+          <>
+            <Select
+              label="Category"
+              value={teamCategory}
+              onChange={(e) => setTeamCategory(e.target.value)}
+              options={[
+                { value: 'All', label: 'All Categories' },
+                ...TEAM_CATEGORY_OPTIONS.map((c) => ({ value: c, label: c })),
+              ]}
+            />
+            <Select
+              label="Status"
+              value={teamStatus}
+              onChange={(e) => setTeamStatus(e.target.value)}
+              options={[
+                { value: 'All', label: 'Open & Full' },
+                { value: 'OPEN', label: 'Open Only' },
+                { value: 'FULL', label: 'Full Teams' },
+              ]}
+            />
+          </>
+        ) : (
+          postFilterFields
+        )}
       </FilterDrawer>
 
       <ConnectSheet

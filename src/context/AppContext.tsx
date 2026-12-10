@@ -17,6 +17,7 @@ import type {
   NotificationSubscription,
   Opportunity,
   PushPermissionState,
+  Team,
   UpdateOpportunityPayload,
   User,
 } from '../types/domain';
@@ -70,6 +71,7 @@ interface AppContextValue {
   isLoadingData: boolean;
   dataError: string | null;
   opportunities: Opportunity[];
+  teams: Team[];
   notifications: NotificationItemData[];
   unreadCount: number;
   notificationsHasMore: boolean;
@@ -170,6 +172,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [dataError, setDataError] = useState<string | null>(null);
 
   const [opportunities, setOpportunities] = useState<Opportunity[]>([]);
+  const [teams, setTeams] = useState<Team[]>([]);
   const [notifications, setNotifications] = useState<NotificationItemData[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [notificationsPage, setNotificationsPage] = useState<number>(1);
@@ -216,6 +219,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setCurrentUser(null);
     setProfileSyncStatus('IDLE');
     setOpportunities([]);
+    setTeams([]);
     setNotifications([]);
     setUnreadCount(0);
     setNotificationsPage(1);
@@ -252,6 +256,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setCurrentUser(data.currentUser);
         setIsAuthenticated(true);
         setOpportunities(data.opportunities);
+        setTeams(data.teams ?? []);
         setNotifications(data.notifications);
         setUnreadCount(data.unreadCount);
         setNotificationsPage(1);
@@ -903,6 +908,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     isLoadingData,
     dataError,
     opportunities,
+    teams,
     notifications,
     unreadCount,
     notificationsHasMore,

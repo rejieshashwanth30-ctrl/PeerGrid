@@ -2,11 +2,15 @@ import React from 'react';
 import {
   Archive,
   Bell,
+  CheckCircle2,
   Clock,
   Info,
   Mail,
+  Rocket,
   Sparkles,
   UserCheck,
+  Users,
+  XCircle,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { NotificationItemData, NotificationType } from '../../types/domain';
@@ -55,6 +59,36 @@ const ICON_BY_TYPE: Record<
   },
   system_notification: {
     icon: Info,
+    bg: 'bg-[var(--surface-secondary)]',
+    color: 'text-[var(--text-secondary)]',
+  },
+  TEAM_CREATED: {
+    icon: Rocket,
+    bg: 'bg-[var(--accent-subtle)]',
+    color: 'text-[var(--accent)]',
+  },
+  TEAM_JOIN_REQUEST: {
+    icon: Users,
+    bg: 'bg-[var(--accent-subtle)]',
+    color: 'text-[var(--accent)]',
+  },
+  TEAM_REQUEST_ACCEPTED: {
+    icon: CheckCircle2,
+    bg: 'bg-[var(--success-bg)]',
+    color: 'text-[var(--success)]',
+  },
+  TEAM_REQUEST_REJECTED: {
+    icon: XCircle,
+    bg: 'bg-[var(--surface-secondary)]',
+    color: 'text-[var(--text-secondary)]',
+  },
+  TEAM_FULL: {
+    icon: Users,
+    bg: 'bg-[var(--warning-bg)]',
+    color: 'text-[var(--warning)]',
+  },
+  TEAM_CLOSED: {
+    icon: Archive,
     bg: 'bg-[var(--surface-secondary)]',
     color: 'text-[var(--text-secondary)]',
   },

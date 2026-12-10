@@ -5,6 +5,7 @@ import type {
   ConnectionStatus,
   ContactRequestPayload,
   CreateOpportunityPayload,
+  CreateTeamPayload,
   HackathonExperience,
   InstitutionConfig,
   NotificationItemData,
@@ -13,7 +14,10 @@ import type {
   PostKind,
   PushPermissionState,
   Student,
+  Team,
+  TeamJoinRequest,
   UpdateOpportunityPayload,
+  UpdateTeamPayload,
   User,
 } from '../types/domain';
 
@@ -21,9 +25,18 @@ export interface BootstrapResponse {
   institution: InstitutionConfig;
   currentUser: User;
   opportunities: Opportunity[];
+  teams?: Team[];
   notifications: NotificationItemData[];
   unreadCount: number;
   savedOpportunityIds: string[];
+}
+
+export interface PaginatedTeamsResponse {
+  teams: Team[];
+  total: number;
+  page: number;
+  limit: number;
+  hasMore: boolean;
 }
 
 export interface PaginatedStudentsResponse {
@@ -398,6 +411,103 @@ export const apiClient = {
     return request('/api/contact-requests', {
       method: 'POST',
       body: JSON.stringify(payload),
+    });
+  },
+
+  // Team Formation endpoints
+  getTeams(
+    params: { q?: string; category?: string; status?: string; page?: number; limit?: number } = {},
+    signal?: AbortSignal,
+  ): Promise<PaginatedTeamsResponse> {
+    const qs = buildQueryString(params);
+    return request(`/api/teams${qs}`, { signal });
+  },
+
+  getMyTeams(signal?: AbortSignal): Promise<{ teams: Team[] }> {
+    return request('/api/me/teams', { signal });
+  },
+
+  getMyTeamRequests(signal?: AbortSignal): Promise<{ requests: TeamJoinRequest[] }> {
+    return request('/api/me/team-requests', { signal });
+  },
+
+  getTeamById(teamId: string, signal?: AbortSignal): Promise<{ team: Team }> {
+    return request(`/api/teams/${encodeURIComponent(teamId)}`, { signal });
+  },
+
+  createTeam(payload: CreateTeamPayload): Promise<{ team: Team }> {
+    return request('/api/teams', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  updateTeam(teamId: string, payload: UpdateTeamPayload): Promise<{ team: Team }> {
+    return request(`/api/teams/${encodeURIComponent(teamId)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  publishTeam(teamId: string): Promise<{ team: Team }> {
+    return request(`/api/teams/${encodeURIComponent(teamId)}/publish`, {
+      method: 'POST',
+    });
+  },
+
+  closeTeam(teamId: string): Promise<{ team: Team }> {
+    return request(`/api/teams/${encodeURIComponent(teamId)}/close`, {
+      method: 'POST',
+    });
+  },
+
+  leaveTeam(teamId: string): Promise<{ ok: boolean }> {
+    return request(`/api/teams/${encodeURIComponent(teamId)}/leave`, {
+      method: 'POST',
+    });
+  },
+
+  requestToJoinTeam(
+    teamId: string,
+    payload: { roleId: string; message?: string },
+  ): Promise<{ request: TeamJoinRequest }> {
+    return request(`/api/teams/${encodeURIComponent(teamId)}/requests`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getTeamRequests(teamId: string, signal?: AbortSignal): Promise<{ requests: TeamJoinRequest[] }> {
+    return request(`/api/teams/${encodeURIComponent(teamId)}/requests`, { signal });
+  },
+
+  acceptTeamRequest(
+    teamId: string,
+    requestId: string,
+  ): Promise<{ team: Team; request: TeamJoinRequest }> {
+    return request(
+      `/api/teams/${encodeURIComponent(teamId)}/requests/${encodeURIComponent(requestId)}/accept`,
+      { method: 'POST' },
+    );
+  },
+
+  rejectTeamRequest(
+    teamId: string,
+    requestId: string,
+    reason?: string,
+  ): Promise<{ request: TeamJoinRequest }> {
+    return request(
+      `/api/teams/${encodeURIComponent(teamId)}/requests/${encodeURIComponent(requestId)}/reject`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      },
+    );
+  },
+
+  cancelTeamRequest(requestId: string): Promise<{ ok: boolean; id: string; status: string }> {
+    return request(`/api/team-requests/${encodeURIComponent(requestId)}/cancel`, {
+      method: 'POST',
     });
   },
 };

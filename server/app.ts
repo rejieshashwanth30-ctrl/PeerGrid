@@ -41,6 +41,7 @@ import {
 } from './middleware.ts';
 import { ensureSchema } from './schema.ts';
 import { isServerSupabaseConfigured, verifySupabaseAccessToken } from './supabase.ts';
+import { createTeamsRouter, listRecentTeams } from './teams.ts';
 
 dotenv.config();
 
@@ -371,7 +372,7 @@ app.get('/api/bootstrap', readRateLimit, async (req, res) => {
     const authUser = await requireAuthenticatedUser(req, res);
     if (!authUser) return;
 
-    const [instRes, invitesRes, interestedRes, notifsRes, unreadRes, bookmarksRes] =
+    const [instRes, invitesRes, interestedRes, notifsRes, unreadRes, bookmarksRes, recentTeams] =
       await Promise.all([
         pool.query<InstitutionRow>('SELECT * FROM institutions ORDER BY created_at ASC LIMIT 1'),
         pool.query<OpportunityJoinedRow>(
@@ -392,6 +393,7 @@ app.get('/api/bootstrap', readRateLimit, async (req, res) => {
           'SELECT opportunity_id FROM opportunity_bookmarks WHERE user_id = $1 LIMIT 100',
           [authUser.id],
         ),
+        listRecentTeams(authUser.id, 6),
       ]);
 
     const combinedOpps = [...invitesRes.rows, ...interestedRes.rows].sort(
@@ -402,6 +404,7 @@ app.get('/api/bootstrap', readRateLimit, async (req, res) => {
       institution: mapInstitution(instRes.rows[0]),
       currentUser: mapUser(authUser),
       opportunities: combinedOpps.map(mapOpportunity),
+      teams: recentTeams,
       notifications: notifsRes.rows.map(mapNotification),
       unreadCount: unreadRes.rows[0]?.unread_count ?? 0,
       savedOpportunityIds: bookmarksRes.rows.map((r) => r.opportunity_id),
@@ -1789,6 +1792,8 @@ app.post('/api/contact-requests', contactRateLimit, async (req, res) => {
     handleRouteError(err, req, res, 'Unable to send collaboration request right now.');
   }
 });
+
+app.use('/api', createTeamsRouter(requireAuthenticatedUser));
 
 app.use('/api', (_req, res) => {
   res.status(404).json({ error: 'API endpoint not found.' });

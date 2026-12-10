@@ -93,3 +93,32 @@ export const YEAR_LABELS: Record<YearOfStudy, string> = {
 
 export const INTEREST_OPTIONS: InterestCategory[] = DEFAULT_INSTITUTION.interestCategories;
 export const OPPORTUNITY_TYPE_OPTIONS: OpportunityType[] = DEFAULT_INSTITUTION.opportunityTypes;
+
+export const TEAM_CATEGORY_OPTIONS = [
+  'Hackathon',
+  'Project',
+  'Research',
+  'Competition',
+  'Startup',
+  'Academic',
+  'Other',
+] as const;
+
+export const SUGGESTED_TEAM_ROLES = [
+  'ML / AI',
+  'UI/UX',
+  'Flutter',
+  'Frontend',
+  'Backend',
+  'Full Stack',
+  'IoT / Embedded',
+  'Hardware',
+  'Research',
+  'Design',
+  'Presentation',
+  'Content',
+  'Documentation',
+  'Marketing',
+  'Business',
+  'Video',
+] as const;
