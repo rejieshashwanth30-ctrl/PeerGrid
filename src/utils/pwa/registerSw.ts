@@ -24,7 +24,7 @@ export async function clearPrivateServiceWorkerCaches(): Promise<void> {
       const keys = await caches.keys();
       await Promise.all(
         keys
-          .filter((key) => key !== 'peergrid-static-v1')
+          .filter((key) => key !== 'letjoin-static-v2')
           .map((key) => caches.delete(key)),
       );
     } catch {

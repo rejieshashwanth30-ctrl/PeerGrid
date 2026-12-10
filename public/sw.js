@@ -1,12 +1,12 @@
-const STATIC_CACHE_NAME = 'peergrid-static-v1';
+const STATIC_CACHE_NAME = 'letjoin-static-v2';
 
 const PRECACHE_STATIC_URLS = [
-  '/manifest.webmanifest',
-  '/favicon.svg',
-  '/icons/icon-192.png',
-  '/icons/icon-512.png',
-  '/icons/icon-maskable-512.png',
-  '/icons/apple-touch-icon.png',
+  '/manifest.webmanifest?v=2',
+  '/favicon.svg?v=2',
+  '/icons/icon-192.png?v=2',
+  '/icons/icon-512.png?v=2',
+  '/icons/icon-maskable-512.png?v=2',
+  '/icons/apple-touch-icon.png?v=2',
 ];
 
 function isSafeStaticAsset(url) {
@@ -117,9 +117,9 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     self.registration.showNotification(payload.title, {
       body: payload.body,
-      icon: '/icons/icon-192.png',
-      badge: '/icons/icon-192.png',
-      tag: payload.tag || 'peergrid-update',
+      icon: '/icons/icon-192.png?v=2',
+      badge: '/icons/icon-192.png?v=2',
+      tag: payload.tag || 'letjoin-update',
       data: { url: payload.url || '/notifications' },
     }),
   );
